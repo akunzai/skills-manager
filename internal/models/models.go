@@ -131,15 +131,12 @@ func DefaultCacheDir() string {
 
 // projectKnownAgents returns mapping of agent names to their project-level
 // skills directory. Only Agents that do not read project .agents/skills
-// directly belong here. Grok is here for Project only: Global reads
-// ~/.agents/skills (docs.x.ai/build/features/skills-plugins-marketplaces);
-// Project discovers ./.grok/skills instead.
+// directly belong here.
 func projectKnownAgents(projectRoot string) map[string]string {
 	return map[string]string{
 		"claude-code": filepath.Join(projectRoot, ".claude", "skills"),
 		"continue":    filepath.Join(projectRoot, ".continue", "skills"),
 		"firebender":  filepath.Join(projectRoot, ".firebender", "skills"),
-		"grok":        filepath.Join(projectRoot, ".grok", "skills"),
 	}
 }
 
@@ -201,6 +198,7 @@ func leftoverAgentSkillDirs(isProject bool, root string) map[string]string {
 		return map[string]string{
 			"cline":    filepath.Join(root, ".cline", "skills"),
 			"codex":    filepath.Join(root, ".codex", "skills"),
+			"grok":     filepath.Join(root, ".grok", "skills"),
 			"roo":      filepath.Join(root, ".roo", "skills"),
 			"windsurf": filepath.Join(root, ".codeium", "windsurf", "skills"),
 		}
@@ -342,10 +340,8 @@ const scopeBoth = scopeGlobal | scopeProject
 // its own dedicated directory instead — in either Scope — is not listed for
 // that Scope, even if some other tool with a similar name is.
 //
-// A pair of entries are Scope-split because the same Agent's Global and
-// Project behavior differ:
-//   - grok: Global reads ~/.agents/skills; Project discovers ./.grok/skills
-//     (docs.x.ai/build/features/skills-plugins-marketplaces).
+// replit is Scope-split because the same Agent's Global and Project behavior
+// differ:
 //   - replit: confirmed only for Project (docs.replit.com); Replit Agent runs
 //     in the cloud with no local Global skills directory to read.
 //
@@ -358,6 +354,11 @@ const scopeBoth = scopeGlobal | scopeProject
 //   - devin & windsurf (Devin Desktop): docs.devin.ai/cli/extensibility/skills/overview,
 //     docs.devin.ai/desktop/devin-desktop-faq, docs.devin.ai/desktop/devin-local/customizations
 //   - droid: docs.factory.ai/cli/configuration/skills
+//   - grok: Grok Build 1.0.97 `grok inspect --json` lists ~/.agents/skills and,
+//     in a trusted project, ./.agents/skills; docs.grok.com/build/features/skills-plugins-marketplaces
+//     documents the Global path. Cursor became Grok Build, which reads
+//     ~/.cursor/skills by default, so "cursor" is an alias of grok and its
+//     directory only a leftover root.
 //   - goose: github.com/block/goose/blob/main/documentation/docs/guides/context-engineering/using-skills.md
 //   - junie: junie.jetbrains.com/docs/agent-skills.html
 //   - kilo: github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/customize/skills.md
@@ -379,13 +380,12 @@ var universalAgentScopes = map[string]agentScope{
 	"cline":           scopeBoth,
 	"codex":           scopeBoth,
 	"crush":           scopeBoth,
-	"cursor":          scopeBoth,
 	"devin":           scopeBoth,
 	"droid":           scopeBoth,
 	"gemini-cli":      scopeBoth,
 	"github-copilot":  scopeBoth,
 	"goose":           scopeBoth,
-	"grok":            scopeGlobal,
+	"grok":            scopeBoth,
 	"junie":           scopeBoth,
 	"kilo":            scopeBoth,
 	"kimi-code-cli":   scopeBoth,
@@ -424,6 +424,7 @@ var agentAliases = map[string]string{
 	"antigravity": "antigravity-cli",
 	"autohand":    "autohand-code",
 	"clawdbot":    "openclaw",
+	"cursor":      "grok",
 	"copilot":     "github-copilot",
 	"factory":     "droid",
 	"gemini":      "gemini-cli",

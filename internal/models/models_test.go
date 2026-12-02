@@ -35,8 +35,9 @@ func TestIsAutomatic(t *testing.T) {
 	if !global.IsAutomatic("gemini") {
 		t.Errorf("expected gemini to be Automatically available at Global Scope")
 	}
+	// Cursor became Grok Build; the old name resolves to grok.
 	if !global.IsAutomatic("cursor") {
-		t.Errorf("expected cursor to be Automatically available at Global Scope")
+		t.Errorf("expected cursor (an alias of grok) to be Automatically available at Global Scope")
 	}
 	if global.IsAutomatic("claude-code") {
 		t.Errorf("expected claude-code to not be Automatically available")
@@ -59,13 +60,12 @@ func TestIsAutomaticIsScopeAware(t *testing.T) {
 		t.Errorf("expected replit to be Automatically available at Project Scope")
 	}
 
-	// grok is Global-only Automatically available: Global reads
-	// ~/.agents/skills; Project uses ./.grok/skills.
+	// grok reads ~/.agents/skills and, in a trusted project, .agents/skills.
 	if !global.IsAutomatic("grok") {
 		t.Errorf("expected grok to be Automatically available at Global Scope")
 	}
-	if project.IsAutomatic("grok") {
-		t.Errorf("expected grok to not be Automatically available at Project Scope")
+	if !project.IsAutomatic("grok") {
+		t.Errorf("expected grok to be Automatically available at Project Scope")
 	}
 
 	for _, agent := range []string{
@@ -109,13 +109,10 @@ func TestIsAutomaticIsScopeAware(t *testing.T) {
 
 func TestAutomaticAgentsAreScopeAwareAndSorted(t *testing.T) {
 	project := (Scope{IsProject: true, Root: t.TempDir()}).Agents().Automatic()
-	for _, want := range []string{"antigravity-cli", "cline", "codex", "goose", "muse-code", "pi", "replit", "roo"} {
+	for _, want := range []string{"antigravity-cli", "cline", "codex", "goose", "grok", "muse-code", "pi", "replit", "roo"} {
 		if !slices.Contains(project, want) {
 			t.Fatalf("Project Automatically available Agents missing %q: %#v", want, project)
 		}
-	}
-	if slices.Contains(project, "grok") {
-		t.Fatalf("grok is Global-only Automatically available: %#v", project)
 	}
 	if slices.Contains(project, "universal") {
 		t.Fatalf("filter alias must not be reported as an Agent: %#v", project)
@@ -231,11 +228,11 @@ func TestKnownDirsIncludesReclassifiedGlobalAgents(t *testing.T) {
 	}
 }
 
-func TestProjectKnownDirsOmitCursorButIncludeFirebender(t *testing.T) {
+func TestProjectKnownDirsOmitAutomaticAgentsButIncludeFirebender(t *testing.T) {
 	projectRoot := filepath.FromSlash("/path/to/my-project")
 	agents := (Scope{IsProject: true, Root: projectRoot}).Agents().KnownDirs()
 
-	for _, automatic := range []string{"antigravity-cli", "cline", "cursor", "muse-code", "roo", "windsurf"} {
+	for _, automatic := range []string{"antigravity-cli", "cline", "grok", "muse-code", "roo", "windsurf"} {
 		if _, ok := agents[automatic]; ok {
 			t.Errorf("%s should not be a Project linkable dir; it reads .agents/skills directly", automatic)
 		}
@@ -243,10 +240,6 @@ func TestProjectKnownDirsOmitCursorButIncludeFirebender(t *testing.T) {
 	wantFirebender := filepath.Join(projectRoot, ".firebender", "skills")
 	if agents["firebender"] != wantFirebender {
 		t.Errorf(`KnownDirs()["firebender"] = %q; want %q`, agents["firebender"], wantFirebender)
-	}
-	wantGrok := filepath.Join(projectRoot, ".grok", "skills")
-	if agents["grok"] != wantGrok {
-		t.Errorf(`KnownDirs()["grok"] = %q; want %q`, agents["grok"], wantGrok)
 	}
 }
 
@@ -287,6 +280,7 @@ func TestLeftoverRootsHonorGrokAndMuseRoots(t *testing.T) {
 		"devin":           filepath.Join(xdg, "devin", "skills"),
 		"droid":           filepath.Join(home, ".factory", "skills"),
 		"goose":           filepath.Join(xdg, "goose", "skills"),
+		"cursor":          filepath.Join(home, ".cursor", "skills"),
 		"grok":            filepath.Join(grokHome, "skills"),
 		"junie":           filepath.Join(home, ".junie", "skills"),
 		"kilo":            filepath.Join(home, ".kilocode", "skills"),
@@ -318,16 +312,14 @@ func TestScopeAgentsLeftoverRootsOmitKnownDirs(t *testing.T) {
 
 	projectRoot := t.TempDir()
 	project := (Scope{IsProject: true, Root: projectRoot}).Agents()
-	if _, ok := project.KnownDirs()["grok"]; !ok {
-		t.Fatal("Project Grok is a known dir")
-	}
-	if _, ok := project.LeftoverRoots()["grok"]; ok {
-		t.Fatal("Project Grok known dir must not also be a leftover root")
+	if _, ok := project.KnownDirs()["grok"]; ok {
+		t.Fatal("Project Grok reads .agents/skills; ./.grok/skills is not a known dir")
 	}
 	projectLeftover := project.LeftoverRoots()
 	for agent, want := range map[string]string{
 		"cline":    filepath.Join(projectRoot, ".cline", "skills"),
 		"codex":    filepath.Join(projectRoot, ".codex", "skills"),
+		"grok":     filepath.Join(projectRoot, ".grok", "skills"),
 		"roo":      filepath.Join(projectRoot, ".roo", "skills"),
 		"windsurf": filepath.Join(projectRoot, ".codeium", "windsurf", "skills"),
 	} {
