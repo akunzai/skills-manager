@@ -601,6 +601,44 @@ func TestSyncAtGlobalScopeWithMovedSkillsDirLinksTheHomeAgentDirs(t *testing.T) 
 	}
 }
 
+// A declared Source inside the skills directory that is gone, such as one a
+// self-link replaced, has nothing left to keep: it is a missing Source, and
+// Inventory does not call it Illegal-local either.
+func TestPlanSyncTreatsAGoneSourceInsideTheSkillsDirectoryAsMissing(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	for _, shape := range []string{"self-link", "gone"} {
+		t.Run(shape, func(t *testing.T) {
+			skillsDir := filepath.Join(t.TempDir(), ".agents", "skills")
+			if err := os.MkdirAll(skillsDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if shape == "self-link" {
+				if err := os.Symlink("mine", filepath.Join(skillsDir, "mine")); err != nil {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+			}
+			cfg := config.DefaultConfig()
+			config.AddLocalSymlinkEntry(cfg, "mine", filepath.Join(skillsDir, "mine"), "")
+			scope := projectScope("", skillsDir, "")
+
+			plan, err := PlanSync(cfg, scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, block := plan.Items[0].Resolve(SyncDecision{}); block != SyncBlockSourceMissing {
+				t.Fatalf("block %q; want %q", block, SyncBlockSourceMissing)
+			}
+			inv, err := LoadInventory(cfg, scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := inv.IllegalLocal(); len(got) != 0 {
+				t.Fatalf("IllegalLocal = %#v; a gone Source is not Illegal-local", got)
+			}
+		})
+	}
+}
+
 // A local Source inside the skills directory is blocked by the plan itself,
 // under every decision, so no preview promises a link apply would refuse.
 func TestPlanSyncBlocksAnIllegalLocalSourceUnderEveryDecision(t *testing.T) {

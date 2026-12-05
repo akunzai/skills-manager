@@ -158,6 +158,19 @@ func LocalSourceInsideSkillsDir(absSource, skillsDir string) bool {
 	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)))
 }
 
+// LocalSourceIsIllegal reports whether a declared local symlink's Source is
+// Illegal-local: inside the skills directory and still there, so Sync never
+// links it and the user keeps it. A Source there that is gone, such as a
+// directory a self-link replaced, is a missing Source instead: nothing is
+// left to keep. Inventory and the Sync plan both decide it here.
+func LocalSourceIsIllegal(absSource, skillsDir string) bool {
+	if !LocalSourceInsideSkillsDir(absSource, skillsDir) {
+		return false
+	}
+	_, err := os.Stat(absSource)
+	return err == nil
+}
+
 // LocalSymlinkTarget returns what the skills-dir symlink should point at. A
 // Source inside the project is linked relatively so the checkout survives
 // being cloned elsewhere; anything else stays absolute.

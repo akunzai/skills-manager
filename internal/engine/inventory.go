@@ -218,6 +218,12 @@ func LoadInventory(cfg *config.Config, scope models.Scope) (Inventory, error) {
 		item := &result[i]
 		mode := kind[item.Name]
 		switch {
+		// Decided by the Source, whatever the Skill's own entry is, as the
+		// Sync plan blocks it: a Source there is never linked, so neither
+		// Missing nor Installed describes it.
+		case item.Kind == models.InventorySymlink && models.LocalSourceIsIllegal(scope.ResolveLocalSource(item.Source), baseSkills):
+			item.Status = models.SkillStatusIllegalLocal
+			inv.illegalLocal = append(inv.illegalLocal, IllegalLocalSource{Name: item.Name, Source: item.Source})
 		case !item.IsInstalled:
 			item.Status = models.SkillStatusMissing
 			inv.missing = append(inv.missing, item.Name)
@@ -230,9 +236,6 @@ func LoadInventory(cfg *config.Config, scope models.Scope) (Inventory, error) {
 			if mode.IsDir() {
 				inv.untrackedDirs = append(inv.untrackedDirs, item.Name)
 			}
-		case item.Kind == models.InventorySymlink && models.LocalSourceInsideSkillsDir(scope.ResolveLocalSource(item.Source), baseSkills) && mode&os.ModeSymlink == 0 && mode != 0:
-			item.Status = models.SkillStatusIllegalLocal
-			inv.illegalLocal = append(inv.illegalLocal, IllegalLocalSource{Name: item.Name, Source: item.Source})
 		case item.Kind == models.InventorySymlink && mode.IsRegular():
 			item.Status = models.SkillStatusStub
 			inv.stubs = append(inv.stubs, item.Name)

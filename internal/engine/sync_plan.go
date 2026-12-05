@@ -328,9 +328,10 @@ func planLocalItem(cfg *config.Config, scope models.Scope, drift AvailabilityDri
 	item.SourcePath = absSource
 	item.LinkPath = filepath.Join(skillsDir, name)
 	item.LinkTarget = scope.LocalSymlinkTarget(absSource)
-	// The same rule MaterializeLocalSymlink refuses on, so a preview never
-	// promises a link that apply would not make.
-	if models.LocalSourceInsideSkillsDir(absSource, skillsDir) {
+	// Inventory reports the same Skill as Illegal-local. A Source inside the
+	// skills directory that is gone falls through to SourceMissing, so a
+	// preview never promises a link MaterializeLocalSymlink would refuse.
+	if models.LocalSourceIsIllegal(absSource, skillsDir) {
 		item.Block = SyncBlockIllegalLocal
 		item.BlockReason = fmt.Sprintf("local source %s is inside the skills directory; delete the local entry for %s from skills.json and leave the directory", models.ToTildePath(absSource), name)
 		return item
