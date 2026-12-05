@@ -184,38 +184,45 @@ func TestCommandSkillIdentityAndRestore(t *testing.T) {
 	}
 }
 
-// A stdout command Skill's declared description overrides the one it prints,
-// and what is shown is what its SKILL.md carries: on one line, at most
-// maxSkillDescription runes. Any other command Skill's description is shown
-// as declared.
+// A stdout command Skill not yet on disk shows the description Sync will
+// write over the one it prints: on one line, at most maxSkillDescription
+// runes, as its SKILL.md will be read. Any other command Skill shows its
+// declared description.
 func TestCommandSkillDescriptionIsTheOneWritten(t *testing.T) {
 	long := strings.Repeat("x", maxSkillDescription+10)
+	stdout := func(description string) config.LocalEntry {
+		return config.LocalEntry{Type: config.SkillCommand, Output: config.CommandOutputStdout, Description: description}
+	}
 	for _, tc := range []struct {
 		name       string
 		entry      config.LocalEntry
 		want       string
 		overridden bool
 	}{
-		{"stdout, multi-line", config.LocalEntry{Output: config.CommandOutputStdout, Description: "Line one\nline two\r\nthree"}, "Line one line two three", true},
-		{"stdout, long", config.LocalEntry{Output: config.CommandOutputStdout, Description: long}, long[:maxSkillDescription], true},
-		{"stdout, none", config.LocalEntry{Output: config.CommandOutputStdout}, "", false},
-		{"installer", config.LocalEntry{Description: "Line one\nline two"}, "Line one\nline two", false},
+		{"stdout, multi-line", stdout("Line one\nline two\r\nthree"), "Line one line two three", true},
+		{"stdout, long", stdout(long), long[:maxSkillDescription], true},
+		{"stdout, none", stdout(""), "", false},
+		{"installer", config.LocalEntry{Type: config.SkillCommand, Description: "Line one\nline two"}, "Line one\nline two", false},
 	} {
-		got, overridden := commandSkill{name: "tool", entry: tc.entry}.description()
-		if got != tc.want || overridden != tc.overridden {
-			t.Errorf("%s: description() = %q, %v; want %q, %v", tc.name, got, overridden, tc.want, tc.overridden)
+		got := skillDescription("tool", tc.entry, "", false)
+		if got.shown != tc.want || got.overridden != tc.overridden {
+			t.Errorf("%s: skillDescription = %q, %v; want %q, %v", tc.name, got.shown, got.overridden, tc.want, tc.overridden)
 		}
 	}
 
 	cfg, skillsDir, skillMd := stdoutCommandFixture(t, "---\nname: tool\ndescription: Printed.\n---\n# Tool\n")
 	entry := cfg.Local["tool"]
-	entry.Description = "Says \"hi\" to C:\\tmp\nover two lines"
+	entry.Description = "Says \"hi\" to C:\\tmp\nover\ttwo lines"
 	cfg.Local["tool"] = entry
+	predicted := skillDescription("tool", entry, "", false)
 	if _, err := applyPlan(t, cfg, skillsDir, "", SyncDecision{}, nil); err != nil {
 		t.Fatal(err)
 	}
-	shown, _ := commandSkill{name: "tool", entry: entry}.description()
-	if written := readSkillFrontmatter(skillMd).Description; written != shown {
-		t.Fatalf("SKILL.md carries %q; description() = %q", written, shown)
+	written := readSkillFrontmatter(skillMd).Description
+	if written != predicted.shown {
+		t.Fatalf("SKILL.md carries %q; predicted %q", written, predicted.shown)
+	}
+	if onDisk := skillDescription("tool", entry, written, true); onDisk != predicted {
+		t.Fatalf("on disk = %+v; want the prediction %+v", onDisk, predicted)
 	}
 }

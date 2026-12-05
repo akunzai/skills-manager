@@ -100,6 +100,8 @@ func LoadInventory(cfg *config.Config, scope models.Scope) (Inventory, error) {
 	availability := NewAvailability(cfg, scope)
 
 	items := make(map[string]*models.SkillItem)
+	declared := make(map[string]config.LocalEntry)
+	written := make(map[string]string)
 
 	for sourceKey, repoInfo := range cfg.Remote {
 		for name, subpath := range repoInfo.Skills {
@@ -127,18 +129,15 @@ func LoadInventory(cfg *config.Config, scope models.Scope) (Inventory, error) {
 			src = "local"
 		}
 		rowKind := models.InventorySymlink
-		description, overridden := localInfo.Description, false
 		if localInfo.Type == config.SkillCommand {
 			rowKind = models.InventoryCommand
-			description, overridden = commandSkill{name: name, entry: localInfo}.description()
 		}
+		declared[name] = localInfo
 		items[name] = &models.SkillItem{
-			Name:                  name,
-			Kind:                  rowKind,
-			Source:                src,
-			Description:           description,
-			DescriptionOverridden: overridden,
-			Agents:                availability.ManagedAgents(name),
+			Name:   name,
+			Kind:   rowKind,
+			Source: src,
+			Agents: availability.ManagedAgents(name),
 		}
 	}
 
@@ -185,9 +184,7 @@ func LoadInventory(cfg *config.Config, scope models.Scope) (Inventory, error) {
 			skillMd := filepath.Join(fullPath, "SKILL.md")
 			if _, err := os.Stat(skillMd); err == nil {
 				item.IsValidSkill = true
-				if fm := readSkillFrontmatter(skillMd); fm.Description != "" && !item.DescriptionOverridden {
-					item.Description = fm.Description
-				}
+				written[name] = readSkillFrontmatter(skillMd).Description
 			}
 		}
 	}
@@ -202,7 +199,10 @@ func LoadInventory(cfg *config.Config, scope models.Scope) (Inventory, error) {
 		if item.InstalledPath == "" {
 			item.InstalledPath = filepath.Join(baseSkills, item.Name)
 		}
-		item.DescriptionMissing = item.Description == "" || item.Description == item.Name
+		description := skillDescription(item.Name, declared[item.Name], written[item.Name], item.IsValidSkill)
+		item.Description = description.shown
+		item.DescriptionOverridden = description.overridden
+		item.DescriptionMissing = description.missing
 		result = append(result, *item)
 	}
 
