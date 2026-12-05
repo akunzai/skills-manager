@@ -1,7 +1,11 @@
 name: "PR Auto Labeler"
 
+# pull_request, not pull_request_target: GitHub blocks pull_request_target on
+# public repositories by default (#381), and labeling needs no secrets. A
+# same-repository branch gets the write token below; a fork's is read-only,
+# so its PRs are skipped and labelled by hand.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
 
 permissions:
@@ -10,6 +14,7 @@ permissions:
 
 jobs:
   labeler:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Apply labels based on branch name prefix

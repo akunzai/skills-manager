@@ -34,7 +34,9 @@ Release notes list **merged pull requests, grouped by label**. Three pieces coop
    `build/` -> `ci`, `chore/` / `release/` -> `chore`, `refactor/` -> `refactor`,
    `test/` -> `tests`, `perf/` -> `enhancement`). An unrecognized prefix leaves labels
    untouched, so a label applied by hand survives — which is also why Dependabot keeps
-   the `dependencies` label it applies to its own `dependabot/...` branches.
+   the `dependencies` label it applies to its own `dependabot/...` branches. It runs
+   on `pull_request` for branches in this repository only; a fork's PR is labelled
+   by hand.
 2. `.github/release.yml` maps those labels to release-note sections, and drops PRs
    labelled `wontfix`, `duplicate`, or `invalid`.
 3. `.goreleaser.yaml` sets `changelog.use: github-native`, handing note generation to
