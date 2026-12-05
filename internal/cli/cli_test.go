@@ -3231,6 +3231,47 @@ func TestCLIAddRefusesLocalSourceInsideSkillsDir(t *testing.T) {
 	}
 }
 
+// A local Source inside the skills directory is Illegal-local even when the
+// Skill's own entry there is missing, so ls and cat say so rather than
+// sending the user to a Sync that skips it.
+func TestCLILsIllegalLocalSourceWithMissingEntry(t *testing.T) {
+	project := projectScope(t)
+	if _, err := runCLI(t, "init", "-p"); err != nil {
+		t.Fatalf("init -p: %v", err)
+	}
+	other := filepath.Join(project, ".agents", "skills", "other")
+	if err := os.MkdirAll(other, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, "SKILL.md"), []byte("# Other\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.DefaultConfig()
+	config.AddLocalSymlinkEntry(cfg, "mine", ".agents/skills/other", "")
+	if err := config.SaveConfig(cfg, filepath.Join(project, ".agents", "skills.json")); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := runCLI(t, "ls", "-p")
+	if err != nil {
+		t.Fatalf("ls -p: %v\n%s", err, out)
+	}
+	var row string
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "mine ") {
+			row = line
+		}
+	}
+	if !strings.Contains(row, "Source inside skills dir") {
+		t.Fatalf("ls row for mine = %q; want Source inside skills dir\n%s", row, out)
+	}
+
+	out, err = runCLI(t, "cat", "-p", "mine")
+	if ExitCode(err) != 1 || !strings.Contains(out, "is illegal-local on the skills directory") || !strings.Contains(out, "skills doctor") {
+		t.Fatalf("cat should exit 1 and point at doctor; got err=%v:\n%s", err, out)
+	}
+}
+
 func TestCLISyncIllegalLocalSourceLeavesRealDirectory(t *testing.T) {
 	project := projectScope(t)
 	if _, err := runCLI(t, "init", "-p"); err != nil {

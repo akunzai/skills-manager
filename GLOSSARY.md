@@ -37,8 +37,8 @@ A declared local-symlink Skill that arrived on the skills directory as a regular
 _Avoid_: invalid (that is a missing SKILL.md), leftover occupancy
 
 **Illegal-local**:
-A declared local symlink whose Source resolves inside the skills directory.
-_Avoid_: Untracked, leftover occupancy, Drift
+A declared local symlink whose Source is inside the skills directory and still there, whatever the Skill's own entry there is. A Source there that is gone, such as one a self-link replaced, is a missing Source: nothing is left to keep.
+_Avoid_: Untracked, leftover occupancy, Drift, missing Source
 
 **Availability**:
 Where a Skill can be used. Declared by defaults, include, and exclude. Symlinks are not the concept.

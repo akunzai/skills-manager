@@ -1,6 +1,7 @@
 package models
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -183,4 +184,35 @@ func TestProjectScopeWithoutRootPanics(t *testing.T) {
 		}
 	}()
 	(Scope{IsProject: true}).RootDir()
+}
+
+// A Source inside the skills directory is Illegal-local only while it is
+// there to keep; one a self-link replaced, or one that is gone, is missing.
+func TestLocalSourceIsIllegal(t *testing.T) {
+	skillsDir := filepath.Join(t.TempDir(), ".agents", "skills")
+	kept := filepath.Join(skillsDir, "kept")
+	if err := os.MkdirAll(kept, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	loop := filepath.Join(skillsDir, "loop")
+	if err := os.Symlink("loop", loop); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	outside := filepath.Join(filepath.Dir(skillsDir), "local-skills", "mine")
+	if err := os.MkdirAll(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if !LocalSourceIsIllegal(kept, skillsDir) {
+		t.Error("a directory on the skills directory is Illegal-local")
+	}
+	if LocalSourceIsIllegal(loop, skillsDir) {
+		t.Error("a self-link left no directory to keep; its Source is missing")
+	}
+	if LocalSourceIsIllegal(filepath.Join(skillsDir, "gone"), skillsDir) {
+		t.Error("a Source that is gone is missing, not Illegal-local")
+	}
+	if LocalSourceIsIllegal(outside, skillsDir) {
+		t.Error("a Source outside the skills directory is not Illegal-local")
+	}
 }

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/akunzai/skills-manager/internal/config"
+	"github.com/akunzai/skills-manager/internal/models"
 )
 
 // localFileURL renders a local path as a file:// URL git accepts. A Windows
@@ -1086,5 +1087,67 @@ func TestDoctorRepairSaysSkippedForAPathChangedSinceDiagnosis(t *testing.T) {
 	}
 	if _, err := os.Stat(link); err != nil {
 		t.Fatalf("the user's directory is gone: %v", err)
+	}
+}
+
+// A declared local symlink whose Source resolves inside the skills directory
+// is Illegal-local whatever its entry there is, as the Sync plan blocks it:
+// Doctor reports that, not a missing Skill or Availability drift.
+func TestIllegalLocalIsDecidedByTheDeclaration(t *testing.T) {
+	for _, shape := range []string{"real directory", "missing", "symlink"} {
+		t.Run(shape, func(t *testing.T) {
+			skillsDir := filepath.Join(t.TempDir(), ".agents", "skills")
+			other := filepath.Join(skillsDir, "other")
+			if err := os.MkdirAll(other, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(other, "SKILL.md"), []byte("---\nname: other\ndescription: d\n---\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			entry := filepath.Join(skillsDir, "demo")
+			switch shape {
+			case "real directory":
+				if err := os.MkdirAll(entry, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			case "symlink":
+				if err := os.Symlink("other", entry); err != nil {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+			}
+			cfg := config.DefaultConfig()
+			config.AddLocalSymlinkEntry(cfg, "demo", other, "")
+			scope := projectScope("", skillsDir, "")
+
+			inv, err := LoadInventory(cfg, scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := inv.IllegalLocal(); len(got) != 1 || got[0].Name != "demo" {
+				t.Fatalf("IllegalLocal = %#v; want demo", got)
+			}
+			for _, item := range inv.SkillItems(nil) {
+				if item.Name == "demo" && item.Status != models.SkillStatusIllegalLocal {
+					t.Fatalf("status = %q; want %q", item.Status, models.SkillStatusIllegalLocal)
+				}
+			}
+
+			outcome, err := NewDoctor(cfg, scope).Run(false, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			report := outcome.Report
+			if len(report.IllegalLocal) != 1 || report.IllegalLocal[0].Name != "demo" {
+				t.Fatalf("Doctor IllegalLocal = %#v; want demo", report.IllegalLocal)
+			}
+			if slices.Contains(report.Missing, "demo") {
+				t.Fatalf("Doctor Missing = %#v; demo is Illegal-local, not missing", report.Missing)
+			}
+			for _, drift := range report.Drift {
+				if drift.Skill == "demo" {
+					t.Fatalf("Doctor Drift = %#v; demo is Illegal-local, not drift", report.Drift)
+				}
+			}
+		})
 	}
 }
