@@ -288,3 +288,46 @@ func TestLoadInventoryShowsACommandSkillsWrittenDescription(t *testing.T) {
 		t.Errorf("installed = %q, overridden %v; want the declared description", i.Description, i.DescriptionOverridden)
 	}
 }
+
+// On disk, Inventory shows the description the SKILL.md carries: a stdout
+// command's written one as overridden, one written before Config changed as
+// it stands, and an installer's own over the declared fallback.
+func TestLoadInventoryShowsTheDescriptionOnDisk(t *testing.T) {
+	cfg := config.DefaultConfig()
+	config.AddLocalCommandEntry(cfg, "printed", config.LocalEntry{Command: "print-it", Output: config.CommandOutputStdout, Description: "First line\nsecond\tline"})
+	config.AddLocalCommandEntry(cfg, "stale", config.LocalEntry{Command: "print-it", Output: config.CommandOutputStdout, Description: "New desc"})
+	config.AddLocalCommandEntry(cfg, "installed", config.LocalEntry{Command: "install-it", Description: "Declared"})
+	skillsDir := filepath.Join(t.TempDir(), "skills")
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(skillsDir, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(skillsDir, name, "SKILL.md"), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	printedContent, _ := withSkillFrontmatter("body", "printed", "First line\nsecond\tline")
+	write("printed", printedContent)
+	staleContent, _ := withSkillFrontmatter("body", "stale", "Old desc")
+	write("stale", staleContent)
+	write("installed", "---\nname: installed\ndescription: Written by the installer\n---\n")
+
+	inv, err := LoadInventory(cfg, projectScope("", skillsDir, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(map[string]models.SkillItem)
+	for _, item := range inv.SkillItems(nil) {
+		got[item.Name] = item
+	}
+	if p := got["printed"]; p.Description != "First line second line" || !p.DescriptionOverridden {
+		t.Errorf("printed = %q, overridden %v; want the written description, overridden", p.Description, p.DescriptionOverridden)
+	}
+	if s := got["stale"]; s.Description != "Old desc" || s.DescriptionOverridden {
+		t.Errorf("stale = %q, overridden %v; want the description on disk, not overridden", s.Description, s.DescriptionOverridden)
+	}
+	if i := got["installed"]; i.Description != "Written by the installer" || i.DescriptionOverridden {
+		t.Errorf("installed = %q, overridden %v; want the installer's description", i.Description, i.DescriptionOverridden)
+	}
+}

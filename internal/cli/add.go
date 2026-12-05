@@ -472,7 +472,7 @@ func newAddCmd() *cobra.Command {
 	cmd.Flags().StringVar(&flagCommand, "command", "", "Command Source for the Skill")
 	cmd.Flags().StringVar(&flagCheck, "check", "", "Command to check before running the command Source")
 	cmd.Flags().BoolVar(&flagStdout, "stdout", false, "Write the command's stdout as the Skill's SKILL.md")
-	cmd.Flags().StringVar(&flagDescription, "description", "", "Description of the skill; overrides command output frontmatter")
+	cmd.Flags().StringVar(&flagDescription, "description", "", "Description of the skill: overrides a --stdout command's printed frontmatter; otherwise shown only when its SKILL.md has none")
 	cmd.Flags().BoolVarP(&flagYes, "yes", "y", false, "Skip confirmation prompts")
 	cmd.Flags().BoolVar(&flagList, "list", false, "List a Source's Skills without adding them")
 	cmd.Flags().BoolVar(&flagJSON, "json", false, "Output machine-readable JSON (with --list)")
