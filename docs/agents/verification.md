@@ -41,6 +41,10 @@ them. What the task file does not hold:
 | Verbose suite, as CI prints it | `go test -v -race ./...` |
 | Exercise the CLI without installing | `go run ./cmd/skills <command>` |
 
+**A flaky test gets its cause fixed.** A sleep, a retry until green, or a
+skip only hides it. Where the cause cannot be found, delete the test and say
+why in the request, so the gap is on the record rather than in the suite.
+
 Tests must not reach the network. `ObserveFreshness` shells out to
 `git ls-remote` when a remote Source fixture has no explicit branch, so
 fixtures always name one.
