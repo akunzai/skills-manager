@@ -69,6 +69,34 @@ func TestConfigLoadAndSave(t *testing.T) {
 	}
 }
 
+// skills.json is often a symlink into synced storage. SaveConfig must write
+// through the link; a temp-file-and-rename write would replace it with a
+// regular file. See docs/agents/lessons-learned.md [config/symlinks].
+func TestSaveConfigKeepsSymlink(t *testing.T) {
+	tmpDir := t.TempDir()
+	target := filepath.Join(tmpDir, "synced", "skills.json")
+	if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("{}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(tmpDir, "skills.json")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	if err := SaveConfig(DefaultConfig(), link); err != nil {
+		t.Fatalf("SaveConfig failed: %v", err)
+	}
+	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("config path is no longer a symlink (err=%v)", err)
+	}
+	if data, _ := os.ReadFile(target); !strings.Contains(string(data), `"version"`) {
+		t.Fatalf("symlink target was not updated: %q", data)
+	}
+}
+
 func TestGetConfiguredSkillNames(t *testing.T) {
 	cfg := DefaultConfig()
 	AddRemoteSkillEntry(cfg, "owner/repo1", "skill-b", "b", "github", "")

@@ -8,7 +8,7 @@ Key development insights, architectural gotchas, and environment nuances discove
 
 ## Configuration & File System
 
-- **`[config/symlinks]`**: In-place text edits (e.g. `sed -i ''` on macOS/BSD) fail on symlinked configuration files (e.g. `~/.agents/skills.json` symlinked to cloud storage / KeepSync) with `in-place editing only works for regular files`. Always write directly to the resolved target file or use direct atomic file writes (`os.WriteFile`) to preserve symlink integrity.
+- **`[config/symlinks]`**: `skills.json` is often a symlink into synced storage. In-place edits such as `sed -i ''` (macOS/BSD) fail on it with `in-place editing only works for regular files`, and a temp-file-and-rename write silently replaces the link with a regular file. Write through the link with `os.WriteFile` on the original path, as `SaveConfig` does; `TestSaveConfigKeepsSymlink` guards this.
 - **`[macos/bsd-sed-word-boundary]`**: BSD `sed` (macOS default) does not support `\b`, so a bulk rename like `sed -i '' 's/\bfoo\b/Bar/g' *.go` matches nothing and exits 0 — the rename silently no-ops, and `go build` still passes because the untouched code is still valid. Nothing downstream catches it. Use `python3`/`perl` for word-boundary rewrites, and verify a rename landed by grepping for the old identifier rather than trusting the exit code.
 
 ## Windows & Platform Compatibility
