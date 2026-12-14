@@ -72,7 +72,7 @@ func NewAvailability(cfg *config.Config, scope models.Scope) *Availability {
 // minus Exclude. Automatically available Agents are reported separately.
 func (a *Availability) ManagedAgents(skill string) []string {
 	defaults := a.cfg.Settings.DefaultAgents
-	if len(defaults) == 0 {
+	if defaults == nil { // undeclared, not an explicit []
 		defaults = []string{"claude"}
 	}
 	override := a.cfg.Settings.Availability[skill]
@@ -144,7 +144,7 @@ func (a *Availability) ConfiguredAgentDirs() map[string]string {
 		}
 	}
 	defaults := a.cfg.Settings.DefaultAgents
-	if len(defaults) == 0 {
+	if defaults == nil { // undeclared, not an explicit []
 		defaults = []string{"claude"}
 	}
 	add(defaults)

@@ -104,9 +104,11 @@ func newConfigSetCmd() *cobra.Command {
 			values := splitValues(args[1:])
 			switch args[0] {
 			case "defaultAgents":
-				if len(values) == 0 {
+				// No value is misuse; an explicit "" declares no default
+				// Agents, leaving Skills to the shared directory.
+				if len(args) < 2 {
 					cmd.SilenceUsage = false
-					return fmt.Errorf("defaultAgents requires at least one agent")
+					return fmt.Errorf("defaultAgents requires at least one agent, or \"\" for none")
 				}
 				normalized, err := availability.ValidateManagedAgents(values)
 				if err != nil {

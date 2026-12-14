@@ -199,7 +199,10 @@ func LoadConfig(configPath string) (*Config, error) {
 	if cfg.Local == nil {
 		cfg.Local = make(map[string]LocalEntry)
 	}
-	if len(cfg.Settings.DefaultAgents) == 0 {
+	// Only an undeclared list (omitted or null) falls back to the built-in
+	// default; an explicit [] declares no default Agents.
+	// https://github.com/akunzai/skills-manager/issues/388
+	if cfg.Settings.DefaultAgents == nil {
 		cfg.Settings.DefaultAgents = []string{"claude"}
 	}
 	if cfg.Settings.Availability == nil {

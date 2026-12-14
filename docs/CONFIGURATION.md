@@ -32,6 +32,12 @@
 }
 ```
 
+`defaultAgents` lists the agents every Skill is linked into unless its
+`availability` entry says otherwise. Omitted (or `null`), it defaults to
+Claude Code. An explicit `[]` links no agent by default: Skills stay in the
+shared directory, where universal agents read them, and a per-skill
+`include` still adds an agent.
+
 A Source served through a well-known index has `type: "well-known"`, its
 `https://` base URL as `url`, each Skill mapped to its entry name in the
 index, and no `branch`:
