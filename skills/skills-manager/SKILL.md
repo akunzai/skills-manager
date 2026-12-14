@@ -214,6 +214,8 @@ skills agents agents-md follow-defaults
 # Manage global default agents
 skills config
 skills config set defaultAgents claude,continue
+# Link no agent by default; Skills stay in the shared directory
+skills config set defaultAgents ""
 
 # Project Scope availability overrides:
 skills -p agents agents-md include continue

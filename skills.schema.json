@@ -19,7 +19,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Agents selected by Follow defaults for Availability"
+          "description": "Agents selected by Follow defaults for Availability. Omitted or null means Claude Code; an explicit empty array links no agent by default"
         },
 		"availability": {
 		  "type": "object",

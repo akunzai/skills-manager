@@ -28,6 +28,24 @@ func TestAvailabilitySetManagedAgentsStoresMinimalOverride(t *testing.T) {
 	}
 }
 
+// With no default Agents, only an Include links a Skill anywhere (#388).
+func TestAvailabilityEmptyDefaultsLinkOnlyIncludedAgents(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Settings.DefaultAgents = []string{}
+	cfg.Settings.Availability["picked"] = config.AvailabilityOverride{Include: []string{"continue"}}
+	availability := NewAvailability(cfg, projectScope("", filepath.Join(t.TempDir(), ".agents", "skills"), ""))
+
+	if got := availability.ManagedAgents("plain"); len(got) != 0 {
+		t.Fatalf("managed Agents for a Skill following empty defaults = %#v, want none", got)
+	}
+	if got := availability.ManagedAgents("picked"); !reflect.DeepEqual(got, []string{"continue"}) {
+		t.Fatalf("managed Agents for an included Skill = %#v", got)
+	}
+	if _, ok := availability.ConfiguredAgentDirs()["claude-code"]; ok {
+		t.Fatal("claude-code is configured although no policy names it")
+	}
+}
+
 func TestAvailabilityMutationsRemainConflictFree(t *testing.T) {
 	cfg := config.DefaultConfig()
 	availability := NewAvailability(cfg, projectScope("", filepath.Join(t.TempDir(), ".agents", "skills"), ""))

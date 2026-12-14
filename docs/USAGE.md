@@ -123,6 +123,7 @@ Defaults cover the common case. Per-skill policy handles the exceptions without 
 ```sh
 skills config
 skills config set defaultAgents claude,continue
+skills config set defaultAgents ""   # no agent links by default
 
 skills agents agents-md
 skills agents agents-md include continue

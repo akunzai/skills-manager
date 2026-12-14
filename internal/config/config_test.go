@@ -361,3 +361,46 @@ func TestAddRemoteSkillEntryKeepsTheSourceItRedeclaresIn(t *testing.T) {
 		t.Fatalf("a Source left with no Skill should be dropped: %#v", cfg.Remote)
 	}
 }
+
+// An explicit empty list declares no default Agents; only an undeclared one
+// falls back to the built-in default (#388).
+func TestLoadConfigTellsAnEmptyDefaultAgentsFromAnUndeclaredOne(t *testing.T) {
+	for name, tc := range map[string]struct {
+		settings string
+		want     []string
+	}{
+		"omitted": {`{}`, []string{"claude"}},
+		"null":    {`{"defaultAgents": null}`, []string{"claude"}},
+		"empty":   {`{"defaultAgents": []}`, []string{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			configPath := filepath.Join(t.TempDir(), "skills.json")
+			if err := os.WriteFile(configPath, []byte(`{"version": 1, "settings": `+tc.settings+`}`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := LoadConfig(configPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.Settings.DefaultAgents; !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("defaultAgents = %#v, want %#v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSaveConfigKeepsAnEmptyDefaultAgents(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "skills.json")
+	cfg := DefaultConfig()
+	cfg.Settings.DefaultAgents = []string{}
+	if err := SaveConfig(cfg, configPath); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadConfig(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := loaded.Settings.DefaultAgents; got == nil || len(got) != 0 {
+		t.Fatalf("defaultAgents after round trip = %#v, want []", got)
+	}
+}

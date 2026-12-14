@@ -2120,6 +2120,56 @@ func TestCLIConfigAgentDefaultsReconcileInstalledSkills(t *testing.T) {
 
 // The policy is saved before it is applied, so a Skill whose Agent path is
 // not Availability's to change must not keep the rest from following it.
+// An explicit empty defaultAgents installs into the shared directory only
+// (#388): sync creates no Agent link, and setting it to "" removes the ones
+// the old defaults made.
+func TestCLIEmptyDefaultAgentsCreateNoAgentLinks(t *testing.T) {
+	home := isolateHome(t)
+	configFile := filepath.Join(home, ".agents", "skills.json")
+	skillsDir := filepath.Join(home, ".agents", "skills")
+	source := filepath.Join(home, "sample-source")
+	if err := os.MkdirAll(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(source, "SKILL.md"), []byte("---\nname: sample\n---\n# Sample\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runCLI(t, "add", "--symlink", source, "--skill", "sample", "--yes", "--config", configFile, "--skills-dir", skillsDir); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	claudeLink := filepath.Join(home, ".claude", "skills", "sample")
+	if _, err := os.Lstat(claudeLink); err != nil {
+		t.Fatalf("claude link missing under the built-in default: %v", err)
+	}
+
+	if _, err := runCLI(t, "config", "set", "defaultAgents", "--config", configFile, "--skills-dir", skillsDir); err == nil {
+		t.Fatal("config set defaultAgents with no value succeeded")
+	}
+	if _, err := runCLI(t, "config", "set", "defaultAgents", "", "--config", configFile, "--skills-dir", skillsDir); err != nil {
+		t.Fatalf("config set defaultAgents \"\": %v", err)
+	}
+	out, err := runCLI(t, "config", "get", "defaultAgents", "--config", configFile, "--skills-dir", skillsDir)
+	if err != nil {
+		t.Fatalf("config get defaultAgents: %v", err)
+	}
+	if strings.TrimSpace(out) != "[]" {
+		t.Fatalf("config get output = %q", out)
+	}
+	if _, err := os.Lstat(claudeLink); !os.IsNotExist(err) {
+		t.Fatalf("claude link remains after emptying defaults; err = %v", err)
+	}
+
+	if _, err := runCLI(t, "sync", "--config", configFile, "--skills-dir", skillsDir); err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(skillsDir, "sample")); err != nil {
+		t.Fatalf("shared skill missing: %v", err)
+	}
+	if _, err := os.Lstat(claudeLink); !os.IsNotExist(err) {
+		t.Fatalf("sync recreated the claude link; err = %v", err)
+	}
+}
+
 func TestCLIConfigAgentDefaultsApplyPastARefusedSkill(t *testing.T) {
 	home := isolateHome(t)
 	configFile := filepath.Join(home, ".agents", "skills.json")
