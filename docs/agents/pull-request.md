@@ -19,6 +19,11 @@ characters — they live in history and get searched by tooling.
   it still gets one label.
 - Run `mise run check` before opening anything. See
   `docs/agents/verification.md`.
+- Open the request with the milestone of the release it targets
+  (`gh pr create --milestone <version>`), and give its linked issue the same
+  one. The `Require milestone` check fails without it. Pick the version by
+  what the change does to users, not by its branch prefix: a fix that
+  changes what an existing config does goes in the next minor release.
 - Link a tracked issue with `Closes #<n>` only when merge should auto-close
   it. If there is no tracked issue, never leave an unlinked `Closes #` or an
   empty Related Issue heading in the description.
