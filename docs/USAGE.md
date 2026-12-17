@@ -100,6 +100,8 @@ Global is the default. Project mode keeps the declaration beside the code so a t
 | Global | `skills …` | `~/.agents/skills.json` | `~/.agents/skills/` |
 | Project | `skills -p …` | `./.agents/skills.json` | `./.agents/skills/` |
 
+`./` is the project root. Inside a git checkout, `skills -p` finds it the way git does: the nearest directory from the working directory up to the checkout's top that holds `.agents/skills.json` (or `skills.json`), else the checkout's top, so the commands work from any subdirectory. Outside a checkout it is the working directory.
+
 ```sh
 skills -p init
 skills -p add akunzai/agent-skills --skill agents-md

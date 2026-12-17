@@ -216,3 +216,74 @@ func TestLocalSourceIsIllegal(t *testing.T) {
 		t.Error("a Source outside the skills directory is not Illegal-local")
 	}
 }
+
+func TestFindProjectRoot(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("AGENTS_HOME", filepath.Join(home, ".agents"))
+
+	mkdir := func(parts ...string) string {
+		t.Helper()
+		dir := filepath.Join(append([]string{home}, parts...)...)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	write := func(path string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A checkout whose Config sits at its top, run from two levels down.
+	repo := mkdir("code", "repo")
+	mkdir("code", "repo", ".git")
+	write(filepath.Join(repo, ".agents", "skills.json"))
+	deep := mkdir("code", "repo", "src", "app")
+
+	// A checkout with a nested package holding a root-level skills.json.
+	mono := mkdir("code", "mono")
+	mkdir("code", "mono", ".git")
+	pkg := mkdir("code", "mono", "packages", "web")
+	write(filepath.Join(pkg, "skills.json"))
+	pkgSrc := mkdir("code", "mono", "packages", "web", "src")
+
+	// A checkout with no Config yet; a linked worktree's .git is a file.
+	bare := mkdir("code", "bare")
+	write(filepath.Join(bare, ".git"))
+	bareSub := mkdir("code", "bare", "docs")
+
+	// A Config above the checkout must not be taken.
+	write(filepath.Join(home, "code", ".agents", "skills.json"))
+
+	// A dotfiles checkout at home holds the Global Config.
+	mkdir(".git")
+	write(filepath.Join(home, ".agents", "skills.json"))
+	homeSub := mkdir("notes")
+
+	outside := t.TempDir()
+
+	for _, tc := range []struct {
+		name, cwd, want string
+	}{
+		{"subdirectory finds the Config at the top", deep, repo},
+		{"top of the checkout", repo, repo},
+		{"nearest Config wins", pkgSrc, pkg},
+		{"a Config below cwd is not looked for", mono, mono},
+		{"no Config falls back to the checkout top", bareSub, bare},
+		{"never takes the Global Config", homeSub, home},
+		{"outside git keeps the working directory", outside, outside},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := FindProjectRoot(tc.cwd); got != tc.want {
+				t.Errorf("FindProjectRoot(%q) = %q; want %q", tc.cwd, got, tc.want)
+			}
+		})
+	}
+}

@@ -35,6 +35,54 @@ func GetProjectPaths(cwd string) (configPath, skillsDir string) {
 	return agentsConfigFile, filepath.Join(cwd, ".agents", "skills")
 }
 
+// FindProjectRoot is the directory a Project Scope run from cwd belongs to.
+// Inside a git checkout it is the nearest directory from cwd up to the
+// checkout's top that holds a project Config (.agents/skills.json or
+// skills.json), or the top itself when none does, so a command run from a
+// subdirectory acts on the project rather than on an empty Scope of its own.
+// It never climbs out of the checkout, and never takes the Global Config for
+// a project's (a dotfiles checkout at the home directory holds it). Outside a
+// checkout it is cwd.
+func FindProjectRoot(cwd string) string {
+	top := gitTopLevel(cwd)
+	if top == "" {
+		return cwd
+	}
+	globalConfig := filepath.Clean(DefaultConfigFile())
+	for dir := cwd; ; dir = filepath.Dir(dir) {
+		for _, candidate := range []string{
+			filepath.Join(dir, ".agents", "skills.json"),
+			filepath.Join(dir, "skills.json"),
+		} {
+			if filepath.Clean(candidate) == globalConfig {
+				continue
+			}
+			if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+				return dir
+			}
+		}
+		if dir == top {
+			return top
+		}
+	}
+}
+
+// gitTopLevel is the nearest directory from dir upward holding a .git entry
+// (a directory in a main checkout, a file in a linked worktree or submodule),
+// or "" when there is none.
+func gitTopLevel(dir string) string {
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
+}
+
 // NewGlobalScope constructs a Scope for the global user configuration.
 func NewGlobalScope(configOverride, skillsDirOverride, cacheDirOverride string) Scope {
 	configPath := DefaultConfigFile()

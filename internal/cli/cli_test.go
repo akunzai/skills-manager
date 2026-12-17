@@ -2354,6 +2354,50 @@ func TestCLIProjectSymlinkSourceOutsideProjectStaysAbsolute(t *testing.T) {
 	}
 }
 
+// A Project Scope command run from a subdirectory of a checkout acts on the
+// checkout's Config, as git does, rather than on an empty Scope of its own
+// that reports success (#391).
+func TestCLIProjectScopeFromSubdirectoryFindsCheckoutConfig(t *testing.T) {
+	project := projectScope(t)
+	if err := os.Mkdir(filepath.Join(project, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	inRepo := filepath.Join(project, "hello")
+	if err := os.MkdirAll(inRepo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(inRepo, "SKILL.md"), []byte("---\nname: hello\n---\n# Hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runCLI(t, "add", "-p", "--symlink", "./hello", "--skill", "hello", "--yes"); err != nil {
+		t.Fatalf("add -p --symlink: %v", err)
+	}
+	link := filepath.Join(project, ".agents", "skills", "hello")
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+
+	sub := filepath.Join(project, "src", "app")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(sub)
+
+	out, err := runCLI(t, "sync", "-p")
+	if err != nil {
+		t.Fatalf("sync -p from a subdirectory: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "1 skills configured") {
+		t.Errorf("sync -p from a subdirectory did not read the checkout's Config:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(link, "SKILL.md")); err != nil {
+		t.Errorf("skill not restored at the checkout's skills directory: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(sub, ".agents")); !os.IsNotExist(err) {
+		t.Errorf("sync -p wrote a Scope under the subdirectory (err=%v)", err)
+	}
+}
+
 // The config written by one project must resolve against whichever project it
 // is synced into, not the one that produced it.
 func TestCLIProjectSyncResolvesRelativeSourceInNewCheckout(t *testing.T) {
