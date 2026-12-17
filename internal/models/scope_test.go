@@ -2,6 +2,7 @@ package models
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -214,5 +215,92 @@ func TestLocalSourceIsIllegal(t *testing.T) {
 	}
 	if LocalSourceIsIllegal(outside, skillsDir) {
 		t.Error("a Source outside the skills directory is not Illegal-local")
+	}
+}
+
+func TestFindProjectRoot(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("AGENTS_HOME", filepath.Join(home, ".agents"))
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+	mkdir := func(parts ...string) string {
+		t.Helper()
+		dir := filepath.Join(append([]string{home}, parts...)...)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	write := func(path string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitInit := func(dir string) {
+		t.Helper()
+		if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
+			t.Fatalf("git init %s: %v\n%s", dir, err, out)
+		}
+	}
+
+	// A checkout whose Config sits at its top, run from two levels down.
+	repo := mkdir("code", "repo")
+	gitInit(repo)
+	write(filepath.Join(repo, ".agents", "skills.json"))
+	deep := mkdir("code", "repo", "src", "app")
+
+	// A checkout with a nested package holding a root-level skills.json.
+	mono := mkdir("code", "mono")
+	gitInit(mono)
+	pkg := mkdir("code", "mono", "packages", "web")
+	write(filepath.Join(pkg, "skills.json"))
+	pkgSrc := mkdir("code", "mono", "packages", "web", "src")
+
+	// A checkout with no Config yet.
+	bare := mkdir("code", "bare")
+	gitInit(bare)
+	bareSub := mkdir("code", "bare", "docs")
+
+	// A Config above the checkout must not be taken.
+	write(filepath.Join(home, "code", ".agents", "skills.json"))
+
+	// A dotfiles checkout at home holds the Global Config.
+	gitInit(home)
+	write(filepath.Join(home, ".agents", "skills.json"))
+	homeSub := mkdir("notes")
+
+	outside, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name, cwd, want string
+	}{
+		{"subdirectory finds the Config at the top", deep, repo},
+		{"top of the checkout", repo, repo},
+		{"nearest Config wins", pkgSrc, pkg},
+		{"a Config below cwd is not looked for", mono, mono},
+		{"no Config falls back to the checkout top", bareSub, bare},
+		{"never takes the Global Config", homeSub, home},
+		{"outside git keeps the working directory", outside, outside},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := FindProjectRoot(tc.cwd); got != tc.want {
+				t.Errorf("FindProjectRoot(%q) = %q; want %q", tc.cwd, got, tc.want)
+			}
+		})
 	}
 }

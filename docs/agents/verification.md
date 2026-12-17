@@ -81,8 +81,10 @@ herdr pane send-keys <pane> enter
 
 Four things this repo has already been caught by:
 
-- **Always pass `-p` from a scratch working directory, plus
-  `--cache-dir` into it.** The Scope kind comes only from `-p`/`-g`
+- **Always pass `-p` from a scratch working directory outside any git
+  checkout, plus `--cache-dir` into it.** Inside a checkout, `-p` roots
+  the Scope at the checkout (or the nearest Config in it), not at the
+  scratch directory (#391). The Scope kind comes only from `-p`/`-g`
   (ADR-0012), and without either Add asks with Global as the default.
   A Global Scope links into the developer's real agent directories under
   `$HOME` even when `--config` and `--skills-dir` point into a scratch

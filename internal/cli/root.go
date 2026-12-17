@@ -69,12 +69,16 @@ func workingDir() string {
 }
 
 // resolveScopeFor derives a Scope for an explicitly known isProject, reading
-// only cmd's path-override flags and the working directory — never
-// --project/--global. ResolveScope and add's scope prompt both go through
+// only cmd's path-override flags and the working directory (at Project Scope,
+// the project root found from it) — never --project/--global. ResolveScope and add's scope prompt both go through
 // this; the only difference between them is where isProject comes from.
 func resolveScopeFor(cmd *cobra.Command, isProject bool) Scope {
 	configOverride, skillsDirOverride, cacheDirOverride := flagPathOverrides(cmd)
-	return resolveScope(isProject, workingDir(), configOverride, skillsDirOverride, cacheDirOverride)
+	cwd := workingDir()
+	if isProject {
+		cwd = models.FindProjectRoot(cwd)
+	}
+	return resolveScope(isProject, cwd, configOverride, skillsDirOverride, cacheDirOverride)
 }
 
 // scopeFlagsOf is what a suggested command needs after its subcommand to act
