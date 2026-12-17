@@ -2,6 +2,7 @@ package models
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -43,13 +44,29 @@ func GetProjectPaths(cwd string) (configPath, skillsDir string) {
 // It never climbs out of the checkout, and never takes the Global Config for
 // a project's (a dotfiles checkout at the home directory holds it). Outside a
 // checkout it is cwd.
+//
+// git itself names the checkout's top, so its ownership check
+// (safe.directory) applies: a .git another user planted in a shared parent
+// such as /tmp, with a Config whose command Sources would then run, is not
+// taken as the user's checkout.
+// https://git-scm.com/docs/git-config#Documentation/git-config.txt-safedirectory
 func FindProjectRoot(cwd string) string {
 	top := gitTopLevel(cwd)
 	if top == "" {
 		return cwd
 	}
+	dir := cwd
+	if resolved, err := filepath.EvalSymlinks(cwd); err == nil {
+		dir = resolved
+	}
+	if rel, err := filepath.Rel(top, dir); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return cwd
+	}
 	globalConfig := filepath.Clean(DefaultConfigFile())
-	for dir := cwd; ; dir = filepath.Dir(dir) {
+	if resolved, err := filepath.EvalSymlinks(globalConfig); err == nil {
+		globalConfig = resolved
+	}
+	for {
 		for _, candidate := range []string{
 			filepath.Join(dir, ".agents", "skills.json"),
 			filepath.Join(dir, "skills.json"),
@@ -61,26 +78,28 @@ func FindProjectRoot(cwd string) string {
 				return dir
 			}
 		}
-		if dir == top {
-			return top
-		}
-	}
-}
-
-// gitTopLevel is the nearest directory from dir upward holding a .git entry
-// (a directory in a main checkout, a file in a linked worktree or submodule),
-// or "" when there is none.
-func gitTopLevel(dir string) string {
-	for {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
-			return dir
-		}
 		parent := filepath.Dir(dir)
-		if parent == dir {
-			return ""
+		if dir == top || parent == dir {
+			return top
 		}
 		dir = parent
 	}
+}
+
+// gitTopLevel is the top of the git checkout holding dir, with symlinks
+// resolved, or "" when dir is in none, git refuses it, or git is missing.
+func gitTopLevel(dir string) string {
+	cmd := exec.Command("git", "rev-parse", "--show-toplevel")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	top := filepath.Clean(filepath.FromSlash(strings.TrimSpace(string(out))))
+	if resolved, err := filepath.EvalSymlinks(top); err == nil {
+		top = resolved
+	}
+	return top
 }
 
 // NewGlobalScope constructs a Scope for the global user configuration.

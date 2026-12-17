@@ -2359,8 +2359,8 @@ func TestCLIProjectSymlinkSourceOutsideProjectStaysAbsolute(t *testing.T) {
 // that reports success (#391).
 func TestCLIProjectScopeFromSubdirectoryFindsCheckoutConfig(t *testing.T) {
 	project := projectScope(t)
-	if err := os.Mkdir(filepath.Join(project, ".git"), 0o755); err != nil {
-		t.Fatal(err)
+	if out, err := exec.Command("git", "init", "-q", project).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
 	}
 	inRepo := filepath.Join(project, "hello")
 	if err := os.MkdirAll(inRepo, 0o755); err != nil {

@@ -2,6 +2,7 @@ package models
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -218,10 +219,17 @@ func TestLocalSourceIsIllegal(t *testing.T) {
 }
 
 func TestFindProjectRoot(t *testing.T) {
-	home := t.TempDir()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("AGENTS_HOME", filepath.Join(home, ".agents"))
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 
 	mkdir := func(parts ...string) string {
 		t.Helper()
@@ -240,34 +248,43 @@ func TestFindProjectRoot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	gitInit := func(dir string) {
+		t.Helper()
+		if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
+			t.Fatalf("git init %s: %v\n%s", dir, err, out)
+		}
+	}
 
 	// A checkout whose Config sits at its top, run from two levels down.
 	repo := mkdir("code", "repo")
-	mkdir("code", "repo", ".git")
+	gitInit(repo)
 	write(filepath.Join(repo, ".agents", "skills.json"))
 	deep := mkdir("code", "repo", "src", "app")
 
 	// A checkout with a nested package holding a root-level skills.json.
 	mono := mkdir("code", "mono")
-	mkdir("code", "mono", ".git")
+	gitInit(mono)
 	pkg := mkdir("code", "mono", "packages", "web")
 	write(filepath.Join(pkg, "skills.json"))
 	pkgSrc := mkdir("code", "mono", "packages", "web", "src")
 
-	// A checkout with no Config yet; a linked worktree's .git is a file.
+	// A checkout with no Config yet.
 	bare := mkdir("code", "bare")
-	write(filepath.Join(bare, ".git"))
+	gitInit(bare)
 	bareSub := mkdir("code", "bare", "docs")
 
 	// A Config above the checkout must not be taken.
 	write(filepath.Join(home, "code", ".agents", "skills.json"))
 
 	// A dotfiles checkout at home holds the Global Config.
-	mkdir(".git")
+	gitInit(home)
 	write(filepath.Join(home, ".agents", "skills.json"))
 	homeSub := mkdir("notes")
 
-	outside := t.TempDir()
+	outside, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	for _, tc := range []struct {
 		name, cwd, want string
