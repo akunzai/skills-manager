@@ -231,6 +231,14 @@ func LoadConfig(configPath string) (*Config, error) {
 	return cfg, nil
 }
 
+// SetDefaultAgents declares the default Agents. The list is always stored
+// non-nil, so an empty one saves as an explicit [] (no default Agents)
+// rather than null, which LoadConfig reads as undeclared.
+// https://github.com/akunzai/skills-manager/issues/388
+func SetDefaultAgents(cfg *Config, agents []string) {
+	cfg.Settings.DefaultAgents = append([]string{}, agents...)
+}
+
 func SaveConfig(cfg *Config, configPath string) error {
 	target := configPath
 	if target == "" {

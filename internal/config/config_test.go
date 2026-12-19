@@ -404,3 +404,28 @@ func TestSaveConfigKeepsAnEmptyDefaultAgents(t *testing.T) {
 		t.Fatalf("defaultAgents after round trip = %#v, want []", got)
 	}
 }
+
+// SetDefaultAgents declares the list it is given, so an empty one, however
+// it was built, saves as an explicit [] rather than an undeclared null.
+func TestSetDefaultAgentsDeclaresAnEmptyListExplicitly(t *testing.T) {
+	for name, agents := range map[string][]string{
+		"nil":   nil,
+		"empty": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			configPath := filepath.Join(t.TempDir(), "skills.json")
+			cfg := DefaultConfig()
+			SetDefaultAgents(cfg, agents)
+			if err := SaveConfig(cfg, configPath); err != nil {
+				t.Fatal(err)
+			}
+			loaded, err := LoadConfig(configPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := loaded.Settings.DefaultAgents; got == nil || len(got) != 0 {
+				t.Fatalf("defaultAgents after round trip = %#v, want []", got)
+			}
+		})
+	}
+}

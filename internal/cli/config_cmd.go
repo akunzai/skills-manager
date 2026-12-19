@@ -114,7 +114,7 @@ func newConfigSetCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				cfg.Settings.DefaultAgents = normalized
+				config.SetDefaultAgents(cfg, normalized)
 			default:
 				cmd.SilenceUsage = false
 				return fmt.Errorf("unknown config key %q", args[0])
