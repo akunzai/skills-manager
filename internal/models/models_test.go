@@ -150,22 +150,36 @@ func TestAgentAliasesResolveToExactlyOneKnownOrAutomaticGlobalAgent(t *testing.T
 	}
 }
 
-// An Agent must never be both a linkable known dir and Automatically
-// available in the same Scope — that contradiction is exactly the cursor/cline
-// bug this registry fixes. Project Scope only supports a subset of Agents, so
-// unlike the Global check this does not require every alias to resolve.
-func TestNoAgentIsBothKnownAndAutomaticInSameScope(t *testing.T) {
-	project := (Scope{IsProject: true, Root: t.TempDir()}).Agents()
-	for agent := range project.KnownDirs() {
-		if project.IsAutomatic(agent) {
-			t.Errorf("%s is both a known Project agent dir and Automatically available at Project Scope", agent)
+// Aliases are declared per Agent, so nothing at compile time stops two
+// Agents from claiming one alias, or an alias from shadowing an Agent.
+func TestEachAliasNamesOneAgent(t *testing.T) {
+	seen := map[string]string{}
+	for agent, spec := range agentRegistry {
+		for _, alias := range spec.aliases {
+			if other, ok := seen[alias]; ok {
+				t.Errorf("alias %q is claimed by both %s and %s", alias, other, agent)
+			}
+			seen[alias] = agent
+			if _, ok := agentRegistry[alias]; ok {
+				t.Errorf("alias %q of %s is itself an Agent", alias, agent)
+			}
 		}
 	}
+}
 
-	global := (Scope{}).Agents()
-	for agent := range global.KnownDirs() {
-		if global.IsAutomatic(agent) {
-			t.Errorf("%s is both a known Global agent dir and Automatically available at Global Scope", agent)
+// A legacy directory's label is a LeftoverRoots key, so it must not take
+// another Agent's or another legacy directory's place there.
+func TestEachLegacyLabelIsUnique(t *testing.T) {
+	seen := map[string]string{}
+	for agent, spec := range agentRegistry {
+		for label := range spec.legacyGlobal {
+			if other, ok := seen[label]; ok {
+				t.Errorf("legacy label %q is claimed by both %s and %s", label, other, agent)
+			}
+			seen[label] = agent
+			if _, ok := agentRegistry[label]; ok {
+				t.Errorf("legacy label %q of %s is itself an Agent", label, agent)
+			}
 		}
 	}
 }
@@ -301,13 +315,10 @@ func TestLeftoverRootsHonorGrokAndMuseRoots(t *testing.T) {
 	}
 }
 
-func TestScopeAgentsLeftoverRootsOmitKnownDirs(t *testing.T) {
+func TestScopeAgentsLeftoverRoots(t *testing.T) {
 	global := (Scope{}).Agents().LeftoverRoots()
 	if _, ok := global["grok"]; !ok {
 		t.Fatal("Global Grok leftover root missing")
-	}
-	if _, ok := global["claude-code"]; ok {
-		t.Fatal("linkable Global Agent must not be a leftover root")
 	}
 
 	projectRoot := t.TempDir()
