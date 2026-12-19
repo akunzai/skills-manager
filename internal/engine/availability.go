@@ -71,10 +71,9 @@ func NewAvailability(cfg *config.Config, scope models.Scope) *Availability {
 // ManagedAgents is the linkable Agents selected by defaults, plus Include,
 // minus Exclude. Automatically available Agents are reported separately.
 func (a *Availability) ManagedAgents(skill string) []string {
+	// LoadConfig and DefaultConfig resolve an undeclared list, so nil here
+	// is no default Agents, as an explicit [] is.
 	defaults := a.cfg.Settings.DefaultAgents
-	if defaults == nil { // undeclared, not an explicit []
-		defaults = []string{"claude"}
-	}
 	override := a.cfg.Settings.Availability[skill]
 	excluded := agentSet(override.Exclude)
 	candidates := slices.Concat(defaults, override.Include)
@@ -143,11 +142,7 @@ func (a *Availability) ConfiguredAgentDirs() map[string]string {
 			}
 		}
 	}
-	defaults := a.cfg.Settings.DefaultAgents
-	if defaults == nil { // undeclared, not an explicit []
-		defaults = []string{"claude"}
-	}
-	add(defaults)
+	add(a.cfg.Settings.DefaultAgents)
 	for _, override := range a.cfg.Settings.Availability {
 		add(override.Include)
 	}
