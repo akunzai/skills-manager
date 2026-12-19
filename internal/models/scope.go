@@ -174,17 +174,7 @@ func (s Scope) RootDir() string {
 
 // Agents is the Agent directory knowledge for this Scope.
 func (s Scope) Agents() Agents {
-	var known map[string]string
-	if s.IsProject {
-		known = projectKnownAgents(s.RootDir())
-	} else {
-		known = knownAgents()
-	}
-	leftover := leftoverAgentSkillDirs(s.IsProject, s.RootDir())
-	for agent := range known {
-		delete(leftover, agent)
-	}
-	return Agents{known: known, automatic: automaticallyAvailableAgents(s.IsProject), leftover: leftover}
+	return agentsIn(s.IsProject, s.RootDir())
 }
 
 // StoreLocalSource renders a local Skill Source for skills.json. Inside a
