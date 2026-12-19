@@ -20,6 +20,7 @@ This project is written in Go (>=1.27) and compiled to standalone cross-platform
 - Config manager: `internal/config/config.go`
 - Core models & paths: `internal/models/models.go`
 - Scope paths: `internal/models/scope.go`
+- Agent registry (directories, Automatic availability, aliases): `internal/models/agents.go`
 - GoReleaser config: `.goreleaser.yaml`
 - Triage labels: `docs/agents/triage-labels.md`
 - Domain glossary: `GLOSSARY.md`
