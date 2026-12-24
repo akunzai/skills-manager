@@ -18,6 +18,7 @@ with tempfile.TemporaryDirectory() as fixture:
   assert b'\x1b[?1000h' not in data and b'\x1b[?1006h' not in data and b'\x1b[6n' not in data, 'mouse enabled despite optout'
   os.write(master,b' \r')
   until(b'[y/N]')
+  assert b'\x1b[?1000h' not in data and b'\x1b[6n' not in data, 'mouse enabled in confirmation despite optout'
   os.write(master,b'y\n')
   until(b'RESULT:<nil>'); p.wait(timeout=3)
   assert not os.path.exists(os.path.join(fixture,'skills','alpha')), 'keyboard selection did not retire skill'

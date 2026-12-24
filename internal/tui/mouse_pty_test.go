@@ -25,9 +25,23 @@ func TestPromptMousePTY(t *testing.T) {
 			selected, err := tui.PromptGroupedMultiSelect("Choose skills", groups)
 			fmt.Printf("RESULT:%v:%v\n", selected, err)
 			return
-		case "single":
+		case "single", "double", "slow", "button", "cancel":
 			selected, err := tui.PromptSelect("Choose scope", []tui.SelectOption{{Key: "alpha"}, {Key: "beta"}}, 0)
 			fmt.Printf("RESULT:%v:%v\n", selected, err)
+			return
+		case "stale":
+			_, _ = tui.PromptMultiSelect("Choose skills", []tui.SelectOption{{Key: "alpha"}})
+			answer, err := tui.PromptConfirm("Overwrite?", false)
+			fmt.Printf("RESULT:%v:%v\n", answer, err)
+			return
+		case "repeat":
+			first, err := tui.PromptMultiSelect("Choose skills", []tui.SelectOption{{Key: "alpha", Selected: true}})
+			second, err2 := tui.PromptSelect("Choose scope", []tui.SelectOption{{Key: "global"}, {Key: "project"}}, 0)
+			fmt.Printf("RESULT:%v:%v:%v:%v\n", first, err, second, err2)
+			return
+		case "confirm-yes", "confirm-no", "confirm-typed", "confirm-other", "confirm-default", "confirm-timeout", "confirm-wrap", "confirm-interrupt", "confirm-resize", "confirm-release":
+			answer, err := tui.PromptConfirm("Overwrite?", false)
+			fmt.Printf("RESULT:%v:%v\n", answer, err)
 			return
 		case "wheel":
 			var items []tui.SelectOption
@@ -54,7 +68,9 @@ func TestPromptMousePTY(t *testing.T) {
 	if err != nil {
 		t.Skip("python3 unavailable")
 	}
-	for _, scenario := range []string{"multi", "group", "resize", "single", "wheel", "events", "escape", "timeout", "tiny", "collapse"} {
+	for _, scenario := range []string{"multi", "group", "resize", "single", "wheel", "events", "escape", "timeout", "tiny", "collapse",
+		"double", "slow", "button", "cancel", "repeat", "stale",
+		"confirm-yes", "confirm-no", "confirm-typed", "confirm-other", "confirm-default", "confirm-timeout", "confirm-wrap", "confirm-interrupt", "confirm-resize", "confirm-release"} {
 		t.Run(scenario, func(t *testing.T) {
 			cmd := exec.CommandContext(t.Context(), python, "testdata/mouse_pty.py", os.Args[0], scenario)
 			if out, err := cmd.CombinedOutput(); err != nil {
