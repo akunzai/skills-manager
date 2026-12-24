@@ -12,6 +12,7 @@ type ListOptions struct{ NoMouse bool }
 
 type inputEvent struct {
 	key             keyType
+	char            byte // the raw byte, zero for an escape sequence
 	button, x, y    int
 	mouse, position bool
 	err             error
@@ -26,13 +27,19 @@ type listSession struct {
 	width, height int
 }
 
+// unansweredQueries counts position queries across prompts. A reply does not
+// say which query it answers, and one meant for an earlier prompt or window
+// size would put the click targets in the wrong place, so only the reply to
+// the latest query counts as a position.
+var unansweredQueries int
+
 func (s *listSession) next() inputEvent {
 	for {
 		if len(s.pending) > 0 {
 			b := s.pending
 			if b[0] != 27 {
 				s.pending = b[1:]
-				return inputEvent{key: parseKey(b[:1])}
+				return inputEvent{key: parseKey(b[:1]), char: b[0]}
 			}
 			if len(b) > 1 && b[1] != '[' && b[1] != 'O' {
 				s.pending = b[1:]
@@ -47,7 +54,10 @@ func (s *listSession) next() inputEvent {
 						e := inputEvent{key: parseKey(sequence)}
 						if sequence[len(sequence)-1] == 'R' {
 							_, err := fmt.Sscanf(string(sequence), "\x1b[%d;%dR", &e.y, &e.x)
-							e.position = err == nil
+							if err == nil {
+								unansweredQueries = max(0, unansweredQueries-1)
+								e.position = unansweredQueries == 0
+							}
 						}
 						if sequence[len(sequence)-1] == 'M' {
 							_, err := fmt.Sscanf(string(sequence), "\x1b[<%d;%d;%dM", &e.button, &e.x, &e.y)
@@ -97,6 +107,27 @@ func (s *listSession) query() {
 	s.queryUntil = time.Time{}
 	if s.mouse {
 		s.queryUntil = time.Now().Add(250 * time.Millisecond)
+		unansweredQueries++
 		fmt.Fprint(os.Stdout, "\x1b[6n")
+	}
+}
+
+// startMouse turns on reporting of presses, with SGR coordinates.
+func (s *listSession) startMouse() {
+	if s.mouse {
+		fmt.Fprint(os.Stdout, "\x1b[?1000h\x1b[?1006h")
+	}
+}
+
+// stopMouse turns reporting off and reads until the terminal confirms having
+// done so. A slow terminal may still be sending the release of the click that
+// submitted, which would otherwise reach the next prompt or the user's shell.
+func (s *listSession) stopMouse() {
+	fmt.Fprint(os.Stdout, "\x1b[?1000l\x1b[?1006l")
+	s.query()
+	for time.Now().Before(s.queryUntil) {
+		if e := s.next(); e.position || e.err != nil {
+			return
+		}
 	}
 }

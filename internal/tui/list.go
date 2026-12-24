@@ -82,8 +82,8 @@ func (l listLoop) run() error {
 	suspended := false
 	s := l.style
 	if l.session != nil && l.session.mouse {
-		fmt.Fprint(l.out, "\x1b[?1000h\x1b[?1006h")
-		defer fmt.Fprint(l.out, "\x1b[?1000l\x1b[?1006l")
+		l.session.startMouse()
+		defer l.session.stopMouse()
 	}
 
 	render := func() {
@@ -97,7 +97,7 @@ func (l listLoop) run() error {
 		fmt.Fprintf(l.out, "%s%s%s%s\r\n", clearLine, s.Dim, clipLine(instructions[1], l.contentWidth), s.Reset)
 		header := l.extraHeader(windowStart, isScrollable)
 		if l.session != nil && l.session.origin > 0 {
-			header = "Click a row; scroll the wheel. " + header
+			header = listButtons + header
 		}
 		fmt.Fprintf(l.out, "%s%s\r\n", clearLine, clipLine(header, l.contentWidth))
 		for i := windowStart; i < windowEnd; i++ {
@@ -117,6 +117,7 @@ func (l listLoop) run() error {
 	}
 	for {
 		k := keyUnknown
+		clicked := false
 		if l.session == nil {
 			k = l.readKey()
 		} else {
@@ -165,18 +166,23 @@ func (l listLoop) run() error {
 				continue
 			}
 			if e.mouse {
+				clicked = true
 				row := e.y - l.session.origin - 4
-				if l.session.origin == 0 || e.x < 1 || e.x > l.contentWidth || row < 0 || row >= visibleCount {
+				if l.session.origin == 0 || e.x < 1 || e.x > l.contentWidth || row < -1 || row >= visibleCount || repeatsSubmit() {
 					continue
 				}
-				switch e.button {
-				case 0:
+				switch {
+				case row == -1 && e.button == 0:
+					k = listButtonAt(e.x)
+				case row == -1:
+					continue
+				case e.button == 0:
 					cursorIdx = windowStart + row
 					if l.click != nil {
 						k = l.click(cursorIdx, e.x)
 					}
 					render()
-				case 64, 65:
+				case e.button == 64 || e.button == 65:
 					delta := 3
 					if e.button == 64 {
 						delta = -3
@@ -196,6 +202,9 @@ func (l listLoop) run() error {
 		cursorIdx = newCursor
 		switch result {
 		case loopDone:
+			if clicked {
+				lastClickSubmit = time.Now()
+			}
 			fmt.Fprint(l.out, "\r\n")
 			return err
 		case loopRedraw:

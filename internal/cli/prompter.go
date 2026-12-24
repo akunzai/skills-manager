@@ -23,7 +23,7 @@ type prompter interface {
 }
 
 // newPrompter is a package var so a test can inject a scripted prompter. cmd
-// supplies per-invocation list options to the production adapter.
+// supplies per-invocation prompt options to the production adapter.
 var newPrompter = func(cmd *cobra.Command) prompter {
 	noMouse, _ := cmd.Flags().GetBool("no-mouse")
 	return terminalPrompter{options: tui.ListOptions{NoMouse: noMouse}}
@@ -34,8 +34,8 @@ type terminalPrompter struct{ options tui.ListOptions }
 
 func (terminalPrompter) Interactive() bool { return tui.IsTerminal() }
 
-func (terminalPrompter) Confirm(prompt string, defaultYes bool) (bool, error) {
-	return tui.PromptConfirm(prompt, defaultYes)
+func (p terminalPrompter) Confirm(prompt string, defaultYes bool) (bool, error) {
+	return tui.PromptConfirm(prompt, defaultYes, p.options)
 }
 
 func (p terminalPrompter) Select(title string, options []tui.SelectOption, defaultIndex int) (string, error) {

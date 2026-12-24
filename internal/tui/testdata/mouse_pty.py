@@ -17,11 +17,82 @@ try:
   until(b'\x1b[?1000l')
   os.write(master,b'j \r')
   until(b'RESULT:[beta]:<nil>')
+ elif sys.argv[2]=='confirm-timeout':
+  until(b'[y/N]: ')
+  os.write(master,b'y\r'); until(b'RESULT:true:<nil>')
+ elif sys.argv[2]=='stale':
+  # The list is answered before its position reply arrives; that reply and
+  # the one to its closing query must not place the confirmation's buttons.
+  os.write(master,b'\r'); until(b'Overwrite?')
+  while data.count(b'\x1b[6n')<3: data+=os.read(master,65536)
+  os.write(master,b'\x1b[24;1R\x1b[24;1R\x1b[24;11R'); until(b'[ (y)es ]')
+  os.write(master,b'\x1b[<0;3;24M'); time.sleep(.2)
+  while select.select([master],[],[],.1)[0]: data+=os.read(master,65536)
+  assert b'RESULT:' not in data, 'a click on the question answered it'
+  os.write(master,b'\x1b[<0;12;24M'); until(b'RESULT:true:<nil>')
+ elif sys.argv[2]=='confirm-resize':
+  for n,cols in ((2,70),(3,60)):
+   fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,cols,0,0))
+   while data.count(b'\x1b[6n')<n: data+=os.read(master,65536)
+  # Only the reply to the last query says where the question now ends.
+  os.write(master,b'\x1b[10;11R\x1b[11;1R\x1b[12;1R'); until(b'[ (y)es ]')
+  os.write(master,b'\x1b[<0;14;11M\x1b[<0;14;12M'); until(b'RESULT:false:<nil>')
+ elif sys.argv[2]=='confirm-release':
+  os.write(master,b'\x1b[24;11R'); until(b'[ (y)es ]'); data=b''
+  os.write(master,b'n\x1b[<0;12;24M'); until(b'\x1b[6n')
+  os.write(master,b'\x1b[<0;12;24m\x1b[24;1R'); until(b'RESULT:true:<nil>')
+  assert b'^[' not in data, 'the release leaked out of the prompt'
+  assert b'n\x08 \x08yes' in data, 'typed text was left before the answer'
+ elif sys.argv[2]=='confirm-wrap':
+  # No room beside the question: the buttons move to the next row.
+  os.write(master,b'\x1b[10;70R'); until(b'\r\n[ (y)es ]  [ (N)o ]: ')
+  os.write(master,b'\x1b[<0;3;10M\x1b[<0;3;11M'); until(b'RESULT:true:<nil>')
+ elif sys.argv[2].startswith('confirm-'):
+  # The question ends at column 10, so Yes covers 12-20 and No 23-30.
+  os.write(master,b'\x1b[24;11R'); until(b' [ (y)es ]  [ (N)o ]: ')
+  assert b'[y/N]' not in data, 'the choices were shown twice'
+  keys,want={
+   'confirm-yes':(b'\x1b[<0;21;24M\x1b[<0;12;23M\x1b[<2;12;24M\x1b[<0;20;24M',b'true:<nil>'),
+   'confirm-no':(b'y\x1b[<0;23;24M',b'false:<nil>'),
+   'confirm-typed':(b'n\x7fyes\r',b'true:<nil>'),
+   'confirm-other':('é\r'.encode(),b'false:<nil>'),
+   'confirm-default':(b'\r',b'false:<nil>'),
+   'confirm-interrupt':(b'\x03',b'false:interrupted'),
+  }[sys.argv[2]]
+  os.write(master,keys); until(b'RESULT:'+want)
  elif sys.argv[2]=='wheel': os.write(master,b'\x1b[10;1R')
  elif sys.argv[2]=='collapse': os.write(master,b'\x1b[12;1R')
  else: os.write(master, b'\x1b[24;1R')
  # A 23-line frame ends at row 24, hence beta is row 6.
- if sys.argv[2]=='timeout': pass
+ if sys.argv[2] in ('timeout','stale') or sys.argv[2].startswith('confirm-'): pass
+ elif sys.argv[2]=='double':
+  # Two rows in quick succession are two single clicks.
+  os.write(master,b'\x1b[<0;10;5M\x1b[<0;10;5m\x1b[<0;10;6M\x1b[<0;10;6m')
+  until('❯ beta'.encode()); time.sleep(.1)
+  assert b'RESULT:' not in data, 'clicks on different rows committed'
+  os.write(master,b'\x1b[<0;10;6M'); until(b'RESULT:beta:<nil>')
+ elif sys.argv[2]=='slow':
+  os.write(master,b'\x1b[<0;10;6M'); until('❯ beta'.encode()); time.sleep(.7)
+  os.write(master,b'\x1b[<0;10;6M'); time.sleep(.2)
+  while select.select([master],[],[],.1)[0]: data+=os.read(master,65536)
+  assert b'RESULT:' not in data, 'slow clicks committed'
+  os.write(master,b'\r'); until(b'RESULT:beta:<nil>')
+ elif sys.argv[2]=='button':
+  until(b'[ Confirm ]  [ Cancel ]')
+  # The gap between the buttons and a right click do nothing.
+  os.write(master,b'\x1b[<0;10;6M\x1b[<0;12;4M\x1b[<2;1;4M\x1b[<0;1;4M'); until(b'RESULT:beta:<nil>')
+ elif sys.argv[2]=='cancel':
+  os.write(master,b'\x1b[<0;14;4M'); until(b'RESULT::<nil>')
+ elif sys.argv[2]=='repeat':
+  # Double-clicking Confirm must not answer the prompt that follows.
+  until(b'[ Confirm ]'); data=b''
+  os.write(master,b'\x1b[<0;1;4M'); until(b'\x1b[6n')
+  os.write(master,b'\x1b[24;1R'); until(b'Choose scope')
+  while data.count(b'\x1b[6n')<2: data+=os.read(master,65536)
+  os.write(master,b'\x1b[24;1R\x1b[<0;1;4M'); until(b'[ Confirm ]'); time.sleep(.7)
+  while select.select([master],[],[],.1)[0]: data+=os.read(master,65536)
+  assert b'RESULT:' not in data, 'one double-click answered two prompts'
+  os.write(master,b'\x1b[<0;10;6M\x1b[<0;1;4M'); until(b'RESULT:[alpha]:<nil>:project:<nil>')
  elif sys.argv[2]=='collapse':
   os.write(master,b'\x1b[<0;7;8M'); until(b'child-00')
   data=b''; os.write(master,b'\x1b[<65;10;5M'); until(b'3 more above')

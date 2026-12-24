@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/akunzai/skills-manager/internal/presentation"
 	"github.com/mattn/go-runewidth"
@@ -106,6 +107,8 @@ func runSelect(
 		cursorIdx = 0
 	}
 	var chosen string
+	clickedRow := -1
+	var clickedAt time.Time
 	err := listLoop{
 		title:        title,
 		style:        style,
@@ -116,6 +119,13 @@ func runSelect(
 		frameLines:   size.frame,
 		cursorIdx:    cursorIdx,
 		session:      size.session,
+		click: func(row, _ int) keyType {
+			if row == clickedRow && time.Since(clickedAt) <= doubleClickInterval {
+				return keyEnter
+			}
+			clickedRow, clickedAt = row, time.Now()
+			return keyUnknown
+		},
 		total:        func() int { return numItems },
 		instructions: singleSelectInstructions,
 		extraHeader:  blankHeader,
@@ -744,8 +754,9 @@ func runGroupedMultiSelect(
 	return chosen, err
 }
 
-// PromptConfirm prompts the user for a yes/no confirmation.
-func PromptConfirm(prompt string, defaultYes bool) (bool, error) {
+// PromptConfirm prompts the user for a yes/no confirmation, answered by typing
+// or, where the terminal reports the mouse, by clicking an answer.
+func PromptConfirm(prompt string, defaultYes bool, optionsConfig ...ListOptions) (bool, error) {
 	if !IsTerminal() {
 		return false, fmt.Errorf("interactive prompt requires a terminal")
 	}
@@ -755,12 +766,16 @@ func PromptConfirm(prompt string, defaultYes bool) (bool, error) {
 		suffix = " [Y/n]: "
 	}
 	fmt.Printf("%s%s%s%s", style.Bold, style.Yellow, prompt, style.Reset)
+	if session := newListSession(optionsConfig); session.mouse {
+		var answer bool
+		err := rawListSession(func() (err error) {
+			answer, err = runConfirm(session, suffix, defaultYes)
+			return err
+		})
+		return answer, err
+	}
 	fmt.Print(suffix)
 	var response string
 	_, _ = fmt.Scanln(&response)
-	response = strings.TrimSpace(strings.ToLower(response))
-	if response == "" {
-		return defaultYes, nil
-	}
-	return response == "y" || response == "yes", nil
+	return confirmAnswer(response, defaultYes), nil
 }
