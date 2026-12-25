@@ -36,6 +36,7 @@ func runConfirm(s *session, suffix string, defaultYes bool) (bool, error) {
 	drawn := false
 	row, column := 0, 0
 	drawPlain := func() {
+		row = 0 // no buttons to click
 		fmt.Fprintf(s, "%s%s", suffix, typed)
 		drawn = true
 	}
@@ -60,7 +61,7 @@ func runConfirm(s *session, suffix string, defaultYes bool) (bool, error) {
 			drawPlain()
 		case eventLocated:
 			if len(buttons)+2+maxTyped >= s.width {
-				s.dropMouse()
+				// The mouse stays on: a wider window has room for buttons.
 				drawPlain()
 				continue
 			}

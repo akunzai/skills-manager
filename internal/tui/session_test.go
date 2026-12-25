@@ -185,6 +185,15 @@ func TestPromptResize(t *testing.T) {
 			t.Fatalf("got %q; want alpha, answered after enlarging\n%q", got, term.out.String())
 		}
 	})
+	t.Run("a question gets its buttons back once there is room", func(t *testing.T) {
+		term := newScriptTerminal([2]int{25, 24}, pollInterval, click(12, 24), [2]int{80, 24}, pollInterval, click(3, 24))
+		term.answers = []string{at(24, 11), at(24, 1), at(24, 1), at(1, 1)}
+		var got string
+		term.prompt(&screen{terminal: term}, true, func(s *session) { got = ask(s) })
+		if got != "true <nil>" || !strings.Contains(term.out.String(), "[y/N]") {
+			t.Fatalf("got %q; want the click on Yes taken after widening\n%q", got, term.out.String())
+		}
+	})
 	t.Run("a key typed as the window changes is kept", func(t *testing.T) {
 		term := newScriptTerminal(resizeTyping{60, 12, " "}, enter)
 		term.answers = []string{at(24, 1), at(12, 1), at(1, 1)}
