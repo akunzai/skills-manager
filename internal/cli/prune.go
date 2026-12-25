@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -88,12 +89,12 @@ func runPrune(cmd *cobra.Command, options pruneOptions) error {
 			return fmt.Errorf("refusing to prune without a terminal; rerun with --yes or --dry-run")
 		}
 		selected, err := promptPrunePlan(p, plan)
-		if err != nil {
-			return err
-		}
-		if selected == nil {
+		if errors.Is(err, tui.ErrCancelled) {
 			fmt.Fprintln(cmd.OutOrStdout(), "Operation cancelled.")
 			return nil
+		}
+		if err != nil {
+			return err
 		}
 		plan = plan.Select(pruneSelection(plan, selected))
 		if plan.Empty() {

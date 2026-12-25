@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"io"
 
@@ -10,19 +9,14 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// errAddCancelled is how every addPrompter question reports that the user
-// backed out of it.
-var errAddCancelled = errors.New("add cancelled")
-
 // addPrompter is every question Add can ask. The Add conversation decides
 // which to ask and when; a prompter only asks. User cancellation at any of
-// them is errAddCancelled.
+// them is tui.ErrCancelled.
 type addPrompter interface {
 	// Interactive reports whether questions can be asked at all.
 	Interactive() bool
 	// SelectSkills offers the discovered Skills, grouped when groups is
-	// non-nil and as flat otherwise. Choosing none is an empty, non-nil
-	// slice, not a cancellation.
+	// non-nil and as flat otherwise. Choosing none is not a cancellation.
 	SelectSkills(title string, groups tui.GroupedItems, flat []tui.SelectOption) ([]string, error)
 	SelectSourcePath(skill string, paths []string) (string, error)
 	SelectScope() (project bool, err error)
@@ -37,8 +31,7 @@ var newAddPrompter = func(cmd *cobra.Command) addPrompter {
 	return terminalAddPrompter{out: cmd.OutOrStdout(), p: newPrompter(cmd)}
 }
 
-// terminalAddPrompter asks through prompter, translating each prompt's own
-// cancel signal (nil, "") into errAddCancelled.
+// terminalAddPrompter asks through prompter.
 type terminalAddPrompter struct {
 	out io.Writer
 	p   prompter
@@ -47,20 +40,10 @@ type terminalAddPrompter struct {
 func (t terminalAddPrompter) Interactive() bool { return t.p.Interactive() }
 
 func (t terminalAddPrompter) SelectSkills(title string, groups tui.GroupedItems, flat []tui.SelectOption) ([]string, error) {
-	var chosen []string
-	var err error
 	if groups != nil {
-		chosen, err = t.p.GroupedMultiSelect(title, groups, nil)
-	} else {
-		chosen, err = t.p.MultiSelect(title, flat)
+		return t.p.GroupedMultiSelect(title, groups, nil)
 	}
-	if err != nil {
-		return nil, err
-	}
-	if chosen == nil {
-		return nil, errAddCancelled
-	}
-	return chosen, nil
+	return t.p.MultiSelect(title, flat)
 }
 
 func (t terminalAddPrompter) SelectSourcePath(skill string, paths []string) (string, error) {
@@ -73,8 +56,8 @@ func (t terminalAddPrompter) SelectSourcePath(skill string, paths []string) (str
 	if err != nil {
 		return "", err
 	}
-	if chosen == "" {
-		return "", errAddCancelled
+	if chosen == "" { // the placeholder row
+		return "", tui.ErrCancelled
 	}
 	return chosen, nil
 }
@@ -87,9 +70,6 @@ func (t terminalAddPrompter) SelectScope() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if choice == "" {
-		return false, errAddCancelled
-	}
 	return choice == "project", nil
 }
 
@@ -101,21 +81,11 @@ func (t terminalAddPrompter) SelectAvailability() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if choice == "" {
-		return false, errAddCancelled
-	}
 	return choice == "custom", nil
 }
 
 func (t terminalAddPrompter) SelectAgents(options []tui.SelectOption) ([]string, error) {
-	selected, err := t.p.MultiSelect("Select agents where these skills should be available:", options)
-	if err != nil {
-		return nil, err
-	}
-	if selected == nil {
-		return nil, errAddCancelled
-	}
-	return selected, nil
+	return t.p.MultiSelect("Select agents where these skills should be available:", options)
 }
 
 func (t terminalAddPrompter) ConfirmOverwrite(conflicts []engine.AddConflict) error {
@@ -129,7 +99,7 @@ func (t terminalAddPrompter) ConfirmOverwrite(conflicts []engine.AddConflict) er
 		return err
 	}
 	if !confirmed {
-		return errAddCancelled
+		return tui.ErrCancelled
 	}
 	return nil
 }

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -23,6 +24,10 @@ const (
 	mouseOff    = "\x1b[?1000l\x1b[?1006l"
 	askPosition = "\x1b[6n"
 )
+
+// ErrCancelled is how a list reports that the user backed out of it, as
+// opposed to choosing nothing.
+var ErrCancelled = errors.New("cancelled")
 
 // ListOptions applies to one prompt; keyboard interaction is always available.
 type ListOptions struct{ NoMouse bool }

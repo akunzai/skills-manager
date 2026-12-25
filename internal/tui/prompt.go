@@ -69,7 +69,7 @@ func singleSelectInstructions(isScrollable bool) [2]string {
 
 // PromptSelect displays a locally redrawn single-select list navigated with
 // arrow keys. The cursor starts at defaultIndex.
-// Returns (selectedKey, nil) or ("", nil) on Esc/q cancel.
+// Returns the selected key, or ErrCancelled on Esc/q.
 func PromptSelect(title string, options []SelectOption, defaultIndex int, optionsConfig ...ListOptions) (string, error) {
 	if !IsTerminal() {
 		return "", fmt.Errorf("interactive prompt requires a terminal")
@@ -136,8 +136,7 @@ func runSelect(
 			case keyInterrupt:
 				return cursor, loopDone, fmt.Errorf("interrupted")
 			case keyEscape:
-				chosen = ""
-				return cursor, loopDone, nil
+				return cursor, loopDone, ErrCancelled
 			case keyEnter:
 				chosen = options[cursor].Key
 				return cursor, loopDone, nil
@@ -276,8 +275,7 @@ func multiSelectInstructions(isScrollable bool) [2]string {
 }
 
 // PromptMultiSelect displays a locally redrawn checkbox list.
-// Returns (selectedKeys, nil), non-nil even when nothing is selected, or
-// (nil, nil) on cancel.
+// Returns the selected keys, none included, or ErrCancelled on Esc/q.
 func PromptMultiSelect(title string, items []SelectOption, optionsConfig ...ListOptions) ([]string, error) {
 	if !IsTerminal() {
 		return nil, fmt.Errorf("interactive prompt requires a terminal")
@@ -306,7 +304,6 @@ func runMultiSelect(
 		checked[i] = item.Selected
 	}
 	var chosen []string
-	cancelled := false
 	err := listLoop{
 		title:        title,
 		style:        style,
@@ -337,8 +334,7 @@ func runMultiSelect(
 			case keyInterrupt:
 				return cursor, loopDone, fmt.Errorf("interrupted")
 			case keyEscape:
-				cancelled = true
-				return cursor, loopDone, nil
+				return cursor, loopDone, ErrCancelled
 			case keyEnter:
 				chosen = make([]string, 0, numItems)
 				for i, on := range checked {
@@ -378,9 +374,6 @@ func runMultiSelect(
 			return cursor, loopContinue, nil
 		},
 	}.run(s)
-	if cancelled {
-		return nil, err
-	}
 	return chosen, err
 }
 
@@ -432,7 +425,7 @@ func redrawPrefix(rendered bool, frameLines int) string {
 
 // PromptGroupedMultiSelect displays grouped items with collapsible/batch-selectable group headers.
 // Pressing Space on a group header batch toggles all skills in that group.
-// Returns (selectedSkillKeys, nil) or (nil, nil) on Esc/q cancel.
+// Returns the selected keys, none included, or ErrCancelled on Esc/q.
 func PromptGroupedMultiSelect(title string, groupedItems GroupedItems, optionsConfig ...ListOptions) ([]string, error) {
 	return promptGroupedMultiSelect(title, groupedItems, nil, optionsConfig...)
 }
@@ -554,7 +547,6 @@ func runGroupedMultiSelect(
 	}
 
 	var chosen []string
-	cancelled := false
 	err := listLoop{
 		title:     title,
 		style:     style,
@@ -622,10 +614,8 @@ func runGroupedMultiSelect(
 			case keyInterrupt:
 				return cursor, loopDone, fmt.Errorf("interrupted")
 			case keyEscape:
-				cancelled = true
-				return cursor, loopDone, nil
+				return cursor, loopDone, ErrCancelled
 			case keyEnter:
-				chosen = make([]string, 0, len(allSkillKeys))
 				for _, skKey := range allSkillKeys {
 					if selectedMap[skKey] {
 						chosen = append(chosen, skKey)
@@ -696,9 +686,6 @@ func runGroupedMultiSelect(
 			return cursor, loopContinue, nil
 		},
 	}.run(s)
-	if cancelled {
-		return nil, err
-	}
 	return chosen, err
 }
 

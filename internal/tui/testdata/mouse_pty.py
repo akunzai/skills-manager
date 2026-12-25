@@ -84,7 +84,7 @@ try:
   # The gap between the buttons and a right click do nothing.
   os.write(master,b'\x1b[<0;10;6M\x1b[<0;12;4M\x1b[<2;1;4M\x1b[<0;1;4M'); until(b'RESULT:beta:<nil>')
  elif sys.argv[2]=='cancel':
-  os.write(master,b'\x1b[<0;14;4M'); until(b'RESULT::<nil>')
+  os.write(master,b'\x1b[<0;14;4M'); until(b'RESULT::cancelled')
  elif sys.argv[2]=='repeat':
   # Double-clicking Confirm must not answer the prompt that follows.
   until(b'[ Confirm ]'); data=b''
@@ -117,7 +117,7 @@ try:
   # Multiple coalesced keyboard events survive the same read.
   os.write(master,b'\x1b[A \r'); until(b'RESULT:[alpha beta]:<nil>')
  elif sys.argv[2]=='escape':
-  os.write(master,b'\x1b'); until(b'RESULT:[]:<nil>')
+  os.write(master,b'\x1b'); until(b'RESULT:[]:cancelled')
  elif sys.argv[2]=='tiny':
   os.write(master,b'\x1b[<0;10;6M'); until('[✓] beta'.encode())
   data=b''; fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',5,15,0,0))

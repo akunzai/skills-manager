@@ -3,7 +3,6 @@ package tui
 import (
 	"io"
 	"strings"
-	"testing"
 	"time"
 )
 
@@ -86,11 +85,4 @@ func typed(input string, run func(*session)) string {
 	t := newScriptTerminal(input)
 	t.prompt(&screen{terminal: t}, false, run)
 	return t.out.String()
-}
-
-func requireNoError(t *testing.T, err error) {
-	t.Helper()
-	if err != nil {
-		t.Fatal(err)
-	}
 }

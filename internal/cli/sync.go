@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -24,6 +25,9 @@ func promptSyncUnknown(p prompter, out io.Writer, skills []engine.SkillFreshness
 			{Key: "details", Title: "Show details"},
 			{Key: "cancel", Title: "Cancel"},
 		}, 2)
+		if errors.Is(err, tui.ErrCancelled) {
+			return false, nil
+		}
 		if err != nil {
 			return false, err
 		}

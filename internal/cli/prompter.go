@@ -8,8 +8,8 @@ import (
 // prompter is every terminal question the CLI can ask, over tui's
 // primitives. rm, trust, doctor, sync, prune, adopt and add each ask through
 // one of these instead of calling tui directly, so a test can script the
-// answers. Cancellation is tui's own: Select and Input return "", MultiSelect
-// and GroupedMultiSelect return nil.
+// answers. Backing out of Select, MultiSelect, or GroupedMultiSelect is
+// tui.ErrCancelled; choosing nothing is an empty answer.
 type prompter interface {
 	// Interactive reports whether questions can be asked at all.
 	Interactive() bool
