@@ -177,12 +177,21 @@ func TestPromptResize(t *testing.T) {
 		}
 	})
 	t.Run("a window too small takes no answer", func(t *testing.T) {
-		term := newScriptTerminal(" ", [2]int{15, 5}, " "+enter, [2]int{60, 12}, enter)
+		term := newScriptTerminal(" ", [2]int{15, 5}, click(10, 5)+" "+enter, [2]int{60, 12}, enter)
 		term.answers = []string{at(24, 1), at(12, 1), at(1, 1)}
 		var got string
 		term.prompt(&screen{terminal: term}, true, func(s *session) { got = pickMany("alpha", "beta")(s) })
 		if got != "[alpha] <nil>" || !strings.Contains(term.out.String(), "Enlarge") {
 			t.Fatalf("got %q; want alpha, answered after enlarging\n%q", got, term.out.String())
+		}
+	})
+	t.Run("a key typed as the window changes is kept", func(t *testing.T) {
+		term := newScriptTerminal(resizeTyping{60, 12, " "}, enter)
+		term.answers = []string{at(24, 1), at(12, 1), at(1, 1)}
+		var got string
+		term.prompt(&screen{terminal: term}, true, func(s *session) { got = pickMany("alpha", "beta")(s) })
+		if got != "[alpha] <nil>" {
+			t.Fatalf("got %q; want alpha selected", got)
 		}
 	})
 	t.Run("only the reply to the last query places a question's buttons", func(t *testing.T) {

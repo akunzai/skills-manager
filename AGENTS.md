@@ -16,6 +16,7 @@ This project is written in Go (>=1.27) and compiled to standalone cross-platform
 - CLI commands: `internal/cli/root.go`
 - Engine & Git caching: `internal/engine/cache.go`
 - Terminal UI prompt: `internal/tui/prompt.go`
+- Prompt terminal session (mouse, resize, timeouts): `internal/tui/session.go`
 - Updater module: `internal/updater/updater.go`
 - Config manager: `internal/config/config.go`
 - Core models & paths: `internal/models/models.go`

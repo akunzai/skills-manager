@@ -25,6 +25,12 @@ type scriptTerminal struct {
 // is a pause, a [2]int is the window's new width and height, and a func runs
 // as the prompt waits, to look at the output so far.
 
+// resizeTyping is a step where input arrives as the window changes.
+type resizeTyping struct {
+	width, height int
+	input         string
+}
+
 func newScriptTerminal(steps ...any) *scriptTerminal {
 	return &scriptTerminal{width: 80, height: 24, clock: time.Unix(1_000_000, 0), steps: steps}
 }
@@ -67,6 +73,9 @@ func (t *scriptTerminal) read(timeout time.Duration) ([]byte, error) {
 		t.idleUntil = t.clock.Add(step)
 	case [2]int:
 		t.width, t.height = step[0], step[1]
+	case resizeTyping:
+		t.width, t.height = step.width, step.height
+		return []byte(step.input), nil
 	case func():
 		step()
 	}
