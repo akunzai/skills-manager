@@ -181,7 +181,7 @@ func TestResolveSkillsToAddSkillFlagUnmatchedFailsAtomically(t *testing.T) {
 }
 
 func TestAddRunCancellationPrecedesMutation(t *testing.T) {
-	useAddPrompter(t, &fakeAddPrompter{interactive: true, path: func(string, []string) (string, error) { return "", errAddCancelled }})
+	useAddPrompter(t, &fakeAddPrompter{interactive: true, path: func(string, []string) (string, error) { return "", tui.ErrCancelled }})
 
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -471,7 +471,7 @@ func TestAddRunWithoutPromptsFailsWhereOnlyAnAnswerDecides(t *testing.T) {
 // Backing out of any question is the user's choice, not a failure: Add says
 // so, writes nothing, and succeeds (ADR-0002).
 func TestAddRunCancellation(t *testing.T) {
-	cancel := func(string, []string) (string, error) { return "", errAddCancelled }
+	cancel := func(string, []string) (string, error) { return "", tui.ErrCancelled }
 	tests := []struct {
 		name      string
 		duplicate bool
@@ -479,13 +479,14 @@ func TestAddRunCancellation(t *testing.T) {
 		prompter  fakeAddPrompter
 		wantOut   string
 	}{
-		{name: "Skills", prompter: fakeAddPrompter{skillsErr: errAddCancelled}, wantOut: "Operation cancelled."},
+		{name: "Skills", prompter: fakeAddPrompter{skillsErr: tui.ErrCancelled}, wantOut: "Operation cancelled."},
 		{name: "no Skills chosen", prompter: fakeAddPrompter{skills: []string{}}, wantOut: "No skills selected. Aborted."},
+		{name: "no Skills chosen, as nil", prompter: fakeAddPrompter{skills: nil}, wantOut: "No skills selected. Aborted."},
 		{name: "Source path", duplicate: true, prompter: fakeAddPrompter{skills: []string{"alpha"}, path: cancel}, wantOut: "Operation cancelled."},
-		{name: "Scope", prompter: fakeAddPrompter{skills: []string{"alpha"}, scopeErr: errAddCancelled}, wantOut: "Operation cancelled."},
-		{name: "Availability", prompter: fakeAddPrompter{skills: []string{"alpha"}, availErr: errAddCancelled}, wantOut: "Operation cancelled."},
-		{name: "Agents", prompter: fakeAddPrompter{skills: []string{"alpha"}, customize: true, agentsErr: errAddCancelled}, wantOut: "Operation cancelled."},
-		{name: "overwrite", conflict: true, prompter: fakeAddPrompter{skills: []string{"alpha"}, overwrite: errAddCancelled}, wantOut: "Operation cancelled."},
+		{name: "Scope", prompter: fakeAddPrompter{skills: []string{"alpha"}, scopeErr: tui.ErrCancelled}, wantOut: "Operation cancelled."},
+		{name: "Availability", prompter: fakeAddPrompter{skills: []string{"alpha"}, availErr: tui.ErrCancelled}, wantOut: "Operation cancelled."},
+		{name: "Agents", prompter: fakeAddPrompter{skills: []string{"alpha"}, customize: true, agentsErr: tui.ErrCancelled}, wantOut: "Operation cancelled."},
+		{name: "overwrite", conflict: true, prompter: fakeAddPrompter{skills: []string{"alpha"}, overwrite: tui.ErrCancelled}, wantOut: "Operation cancelled."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -520,7 +521,7 @@ func TestCLIAddCancelledExitsZero(t *testing.T) {
 	scope := newAddRunScope(t)
 	// --global is explicit, so the Scope prompt is skipped and only
 	// Availability is asked here.
-	prompter := &fakeAddPrompter{interactive: true, skills: []string{"alpha"}, availErr: errAddCancelled}
+	prompter := &fakeAddPrompter{interactive: true, skills: []string{"alpha"}, availErr: tui.ErrCancelled}
 	useAddPrompter(t, prompter)
 
 	out, err := runCLI(t, "add", "--symlink", scope.source, "--global")
@@ -721,7 +722,7 @@ func TestAddRunEarlySourcePathCancellationPreservesDeclaration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prompter := &fakeAddPrompter{interactive: true, path: func(string, []string) (string, error) { return "", errAddCancelled }}
+	prompter := &fakeAddPrompter{interactive: true, path: func(string, []string) (string, error) { return "", tui.ErrCancelled }}
 	out, err := scope.run(t, prompter, addRequest{})
 	if err != nil || !strings.Contains(out, "Operation cancelled.") {
 		t.Fatalf("out=%q err=%v", out, err)

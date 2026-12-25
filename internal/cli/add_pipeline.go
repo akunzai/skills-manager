@@ -49,7 +49,7 @@ type addRequest struct {
 }
 
 // resolveSkillsToAdd turns --all/--skill or an interactive prompt
-// into the set of Skills to Add. Backing out is errAddCancelled; noneChosen
+// into the set of Skills to Add. Backing out is tui.ErrCancelled; noneChosen
 // reports choosing no Skills, which the caller must treat as a successful
 // outcome, not an error.
 func resolveSkillsToAdd(
@@ -77,7 +77,7 @@ func resolveSkillsToAdd(
 			return outcome.Skills, false, nil
 		case engine.AddSelectionCancelled:
 			if outcome.CancelReason != engine.AddSelectionEmpty {
-				return nil, false, errAddCancelled
+				return nil, false, tui.ErrCancelled
 			}
 			fmt.Fprintf(out, "%sNo skills selected. Aborted.%s\n", colorYellow, colorReset)
 			return nil, true, nil
@@ -86,7 +86,7 @@ func resolveSkillsToAdd(
 				return nil, false, fmt.Errorf("duplicate Skill %q requires a Source path: %s; specify a discovery scope with --path <directory> or a repository tree URL", outcome.Skill, strings.Join(outcome.Options, ", "))
 			}
 			chosen, promptErr := prompter.SelectSourcePath(outcome.Skill, outcome.Options)
-			if errors.Is(promptErr, errAddCancelled) {
+			if errors.Is(promptErr, tui.ErrCancelled) {
 				answers.CancelReason = engine.AddSelectionUserCancelled
 				continue
 			}
@@ -138,14 +138,15 @@ func resolveSkillsToAdd(
 				flat = options
 			}
 			chosen, promptErr := prompter.SelectSkills(fmt.Sprintf("Select skills to add from %s:", labels.displayName), groups, flat)
-			if errors.Is(promptErr, errAddCancelled) {
+			if errors.Is(promptErr, tui.ErrCancelled) {
 				answers.CancelReason = engine.AddSelectionUserCancelled
 				continue
 			}
 			if promptErr != nil {
 				return nil, false, promptErr
 			}
-			answers.Skills = chosen
+			// Choosing none is an answer too, which a nil slice would not be.
+			answers.Skills = append([]string{}, chosen...)
 		}
 	}
 }
@@ -161,7 +162,7 @@ func (intake *addIntake) run(cmd *cobra.Command, req addRequest) error {
 // endAdd is how Add ends when err is the user backing out of a question,
 // the Scope asked before the Source is read included: a success (ADR-0002).
 func endAdd(out io.Writer, err error) error {
-	if errors.Is(err, errAddCancelled) {
+	if errors.Is(err, tui.ErrCancelled) {
 		fmt.Fprintf(out, "%sOperation cancelled.%s\n", colorYellow, colorReset)
 		return nil
 	}

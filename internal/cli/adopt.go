@@ -2,6 +2,7 @@ package cli
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -109,12 +110,12 @@ func runAdopt(cmd *cobra.Command, names []string, options adoptOptions) error {
 		return fmt.Errorf("refusing to adopt without a terminal; rerun with --yes or --dry-run")
 	case !chosen:
 		selected, err := promptAdoptPlan(p, plan, scope.SkillsDir)
-		if err != nil {
-			return err
-		}
-		if selected == nil {
+		if errors.Is(err, tui.ErrCancelled) {
 			fmt.Fprintln(out, "Operation cancelled.")
 			return nil
+		}
+		if err != nil {
+			return err
 		}
 		if len(selected) == 0 {
 			fmt.Fprintln(out, "No skills selected. Aborted.")

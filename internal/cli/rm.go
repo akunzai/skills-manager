@@ -60,12 +60,12 @@ func newRmCmd() *cobra.Command {
 					}
 
 					chosen, err := p.GroupedMultiSelect("Select skills to remove:", groups, nil)
-					if err != nil {
-						return err
-					}
-					if chosen == nil {
+					if errors.Is(err, tui.ErrCancelled) {
 						fmt.Fprintf(out, "%sOperation cancelled.%s\n", colorYellow, colorReset)
 						return nil
+					}
+					if err != nil {
+						return err
 					}
 					if len(chosen) == 0 {
 						fmt.Fprintf(out, "%sNo skills selected. Aborted.%s\n", colorYellow, colorReset)
