@@ -338,7 +338,9 @@ var IgnoredScanDirs = map[string]bool{
 // walkSkillFiles calls visit with the path of each SKILL.md under root,
 // skipping the directories IgnoredScanDirs names and any more than
 // MaxScanDepth levels below root. Entries that cannot be read are skipped, and
-// so is any SKILL.md that skip, when given, reports.
+// so is any SKILL.md that skip, when given, reports. A directory whose name has
+// control characters is skipped too: a Skill's path, and the name taken from
+// it, are printed and stored as they are, so one could drive the terminal.
 func walkSkillFiles(root string, skip func(path string) bool, visit func(path string) error) error {
 	return filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -346,6 +348,9 @@ func walkSkillFiles(root string, skip func(path string) bool, visit func(path st
 		}
 		if info.IsDir() {
 			if IgnoredScanDirs[info.Name()] {
+				return filepath.SkipDir
+			}
+			if path != root && strings.ContainsFunc(info.Name(), unicode.IsControl) {
 				return filepath.SkipDir
 			}
 			if rel, relErr := filepath.Rel(root, path); relErr == nil && rel != "." && len(strings.Split(filepath.ToSlash(rel), "/")) > MaxScanDepth {

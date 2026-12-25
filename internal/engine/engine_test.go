@@ -50,7 +50,7 @@ func TestDiscoverSkillsInRepoLeavesOutPathsWithControlCharacters(t *testing.T) {
 	repo := t.TempDir()
 	writeTestFile(t, filepath.Join(repo, "kept", "SKILL.md"), []byte("---\nname: kept\n---\n"))
 	writeTestFile(t, filepath.Join(repo, "un\x1b[31mnamed", "SKILL.md"), []byte("---\ndescription: hi\n---\n"))
-	writeTestFile(t, filepath.Join(repo, "par\x1b[31ment", "named", "SKILL.md"), []byte("---\nname: named\n---\n"))
+	writeTestFile(t, filepath.Join(repo, "par\x1b[31ment", "named", "SKILL.md"), []byte("---\nname: named\nmetadata:\n  replaces: old\n---\n"))
 
 	discovered, _, err := DiscoverSkillsInRepo(repo, "")
 	if err != nil {
@@ -58,6 +58,10 @@ func TestDiscoverSkillsInRepoLeavesOutPathsWithControlCharacters(t *testing.T) {
 	}
 	if want := (DiscoveredSkills{"kept": {"kept"}}); !reflect.DeepEqual(discovered, want) {
 		t.Fatalf("discovered = %q; want %q", discovered, want)
+	}
+	// Nor does a Rename lead to one.
+	if found := findReplacements(repo, []string{"old"}, nil); len(found) != 0 {
+		t.Fatalf("replacements = %q; want none", found)
 	}
 }
 

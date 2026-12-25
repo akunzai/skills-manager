@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"unicode"
 )
 
 type DiscoveredSkills map[string][]string
@@ -58,12 +57,6 @@ func discoverSkills(repoDir, scope string, skip func(path string) bool, identity
 			return nil
 		}
 		relPathStr := filepath.ToSlash(relPath)
-		// The path, and the name taken from it, identify the Skill, so they
-		// are printed and stored as they are. One with control characters
-		// could drive the terminal, so it is not offered.
-		if strings.ContainsFunc(relPathStr, unicode.IsControl) {
-			return nil
-		}
 
 		frontmatter := readSkillFrontmatter(path)
 		name := frontmatter.Name
