@@ -89,7 +89,7 @@ func prepareWellKnownIntake(spec models.ParsedRepoSource, cacheDir string) (*Rem
 	}
 	for _, entry := range entries {
 		intake.Discovered[entry.Name] = []string{entry.Name}
-		intake.Descriptions[entry.Name] = entry.Description
+		intake.Descriptions[entry.Name] = displayable(entry.Description)
 	}
 	return intake, nil
 }

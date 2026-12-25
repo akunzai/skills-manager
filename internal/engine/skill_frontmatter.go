@@ -137,14 +137,14 @@ func scalarValue(value string, block []string) string {
 	}
 	joined := strings.Join(parts, " ")
 	if isBlockIndicator(value) {
-		return unquote(joined)
+		return displayable(unquote(joined))
 	}
 	return displayable(scalarString(joined))
 }
 
-// displayable is s with each control character, which an escape can
-// produce, as a space: a description is shown on one terminal line, and a
-// Source must not reach the terminal with escape sequences.
+// displayable is s with each control character, written raw or by an escape,
+// as a space: a description is shown on one terminal line, and a Source must
+// not reach the terminal with escape sequences.
 func displayable(s string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
