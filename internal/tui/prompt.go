@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
-	"io"
 	"os"
 	"slices"
 	"strings"
@@ -76,10 +75,8 @@ func PromptSelect(title string, options []SelectOption, defaultIndex int, option
 		return "", fmt.Errorf("interactive prompt requires a terminal")
 	}
 	var selected string
-	err := rawListSession(func() error {
-		choice, err := runSelect(title, options, defaultIndex, presentation.For(os.Stdout), os.Stdout, func() keyType {
-			return readKey(int(os.Stdin.Fd()))
-		}, sessionSize(newListSession(optionsConfig)))
+	err := runSession(wantsMouse(optionsConfig), func(s *session) error {
+		choice, err := runSelect(title, options, defaultIndex, presentation.For(os.Stdout), s)
 		selected = choice
 		return err
 	})
@@ -91,16 +88,11 @@ func runSelect(
 	options []SelectOption,
 	defaultIndex int,
 	style presentation.Style,
-	out io.Writer,
-	readKeyFn func() keyType,
-	size promptSize,
+	s *session,
 ) (string, error) {
 	numItems := len(options)
 	if numItems == 0 {
 		return "", fmt.Errorf("no options to select")
-	}
-	if !size.ok {
-		return "", fmt.Errorf("terminal is too small for interactive selection")
 	}
 	cursorIdx := defaultIndex
 	if cursorIdx < 0 || cursorIdx >= numItems {
@@ -110,20 +102,14 @@ func runSelect(
 	clickedRow := -1
 	var clickedAt time.Time
 	err := listLoop{
-		title:        title,
-		style:        style,
-		out:          out,
-		readKey:      readKeyFn,
-		contentWidth: size.width,
-		maxVisible:   size.maxVisible,
-		frameLines:   size.frame,
-		cursorIdx:    cursorIdx,
-		session:      size.session,
+		title:     title,
+		style:     style,
+		cursorIdx: cursorIdx,
 		click: func(row, _ int) keyType {
-			if row == clickedRow && time.Since(clickedAt) <= doubleClickInterval {
+			if row == clickedRow && s.now().Sub(clickedAt) <= doubleClickInterval {
 				return keyEnter
 			}
-			clickedRow, clickedAt = row, time.Now()
+			clickedRow, clickedAt = row, s.now()
 			return keyUnknown
 		},
 		total:        func() int { return numItems },
@@ -170,7 +156,7 @@ func runSelect(
 			}
 			return cursor, loopContinue, nil
 		},
-	}.run()
+	}.run(s)
 	return chosen, err
 }
 
@@ -214,16 +200,6 @@ const (
 	keyLeft
 	keyRight
 )
-
-func readKey(fd int) keyType {
-	var buf [16]byte
-	n, err := os.Stdin.Read(buf[:])
-	if err != nil || n == 0 {
-		return keyUnknown
-	}
-
-	return parseKey(buf[:n])
-}
 
 func parseKey(b []byte) keyType {
 
@@ -269,21 +245,17 @@ func parseKey(b []byte) keyType {
 	return keyUnknown
 }
 
-func promptViewport(width, height int) (int, int, int, bool) {
+// promptViewport is the list layout for a window, taken as 80x24 when its
+// size is unknown. ok is false when the window is too small for a list.
+func promptViewport(width, height int) (contentWidth, maxVisible, frameLines int, ok bool) {
+	if width <= 0 || height <= 0 {
+		width, height = 80, 24
+	}
 	if width < 20 || height < 7 {
 		return 0, 0, 0, false
 	}
-	contentWidth := width - 1
-	maxVisible := min(height-6, 20)
-	return contentWidth, maxVisible, maxVisible + 5, true
-}
-
-func terminalPromptViewport() (int, int, int, bool) {
-	width, height, err := term.GetSize(int(os.Stdout.Fd()))
-	if err != nil || width <= 0 || height <= 0 {
-		width, height = 80, 24
-	}
-	return promptViewport(width, height)
+	maxVisible = min(height-6, 20)
+	return width - 1, maxVisible, maxVisible + 5, true
 }
 
 func clipLine(text string, width int) string {
@@ -311,10 +283,8 @@ func PromptMultiSelect(title string, items []SelectOption, optionsConfig ...List
 		return nil, fmt.Errorf("interactive prompt requires a terminal")
 	}
 	var selected []string
-	err := rawListSession(func() error {
-		choice, err := runMultiSelect(title, items, presentation.For(os.Stdout), os.Stdout, func() keyType {
-			return readKey(int(os.Stdin.Fd()))
-		}, sessionSize(newListSession(optionsConfig)))
+	err := runSession(wantsMouse(optionsConfig), func(s *session) error {
+		choice, err := runMultiSelect(title, items, presentation.For(os.Stdout), s)
 		selected = choice
 		return err
 	})
@@ -325,16 +295,11 @@ func runMultiSelect(
 	title string,
 	items []SelectOption,
 	style presentation.Style,
-	out io.Writer,
-	readKeyFn func() keyType,
-	size promptSize,
+	s *session,
 ) ([]string, error) {
 	numItems := len(items)
 	if numItems == 0 {
 		return []string{}, nil
-	}
-	if !size.ok {
-		return nil, fmt.Errorf("terminal is too small for interactive selection")
 	}
 	checked := make([]bool, numItems)
 	for i, item := range items {
@@ -345,13 +310,7 @@ func runMultiSelect(
 	err := listLoop{
 		title:        title,
 		style:        style,
-		out:          out,
-		readKey:      readKeyFn,
-		contentWidth: size.width,
-		maxVisible:   size.maxVisible,
-		frameLines:   size.frame,
 		cursorIdx:    0,
-		session:      size.session,
 		click:        func(int, int) keyType { return keySpace },
 		total:        func() int { return numItems },
 		instructions: multiSelectInstructions,
@@ -418,7 +377,7 @@ func runMultiSelect(
 			}
 			return cursor, loopContinue, nil
 		},
-	}.run()
+	}.run(s)
 	if cancelled {
 		return nil, err
 	}
@@ -489,10 +448,8 @@ func promptGroupedMultiSelect(title string, groupedItems GroupedItems, groupOrde
 		return nil, fmt.Errorf("interactive prompt requires a terminal")
 	}
 	var selected []string
-	err := rawListSession(func() error {
-		choice, err := runGroupedMultiSelect(title, groupedItems, groupOrder, presentation.For(os.Stdout), os.Stdout, func() keyType {
-			return readKey(int(os.Stdin.Fd()))
-		}, sessionSize(newListSession(optionsConfig)))
+	err := runSession(wantsMouse(optionsConfig), func(s *session) error {
+		choice, err := runGroupedMultiSelect(title, groupedItems, groupOrder, presentation.For(os.Stdout), s)
 		selected = choice
 		return err
 	})
@@ -504,13 +461,8 @@ func runGroupedMultiSelect(
 	groupedItems GroupedItems,
 	groupOrder []string,
 	style presentation.Style,
-	out io.Writer,
-	readKeyFn func() keyType,
-	size promptSize,
+	s *session,
 ) ([]string, error) {
-	if !size.ok {
-		return nil, fmt.Errorf("terminal is too small for interactive selection")
-	}
 
 	var rows []displayRow
 	var allSkillKeys []string
@@ -604,15 +556,9 @@ func runGroupedMultiSelect(
 	var chosen []string
 	cancelled := false
 	err := listLoop{
-		title:        title,
-		style:        style,
-		out:          out,
-		readKey:      readKeyFn,
-		contentWidth: size.width,
-		maxVisible:   size.maxVisible,
-		frameLines:   size.frame,
-		cursorIdx:    0,
-		session:      size.session,
+		title:     title,
+		style:     style,
+		cursorIdx: 0,
 		click: func(row, column int) keyType {
 			if rows[row].rType == rowGroup && column == 7 {
 				if collapsed[rows[row].groupSource] {
@@ -749,7 +695,7 @@ func runGroupedMultiSelect(
 			}
 			return cursor, loopContinue, nil
 		},
-	}.run()
+	}.run(s)
 	if cancelled {
 		return nil, err
 	}
@@ -768,10 +714,10 @@ func PromptConfirm(prompt string, defaultYes bool, optionsConfig ...ListOptions)
 		suffix = " [Y/n]: "
 	}
 	fmt.Printf("%s%s%s%s", style.Bold, style.Yellow, prompt, style.Reset)
-	if session := newListSession(optionsConfig); session.mouse {
+	if wantsMouse(optionsConfig) {
 		var answer bool
-		err := rawListSession(func() (err error) {
-			answer, err = runConfirm(session, suffix, defaultYes)
+		err := runSession(true, func(s *session) (err error) {
+			answer, err = runConfirm(s, suffix, defaultYes)
 			return err
 		})
 		return answer, err

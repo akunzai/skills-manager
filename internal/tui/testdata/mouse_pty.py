@@ -19,6 +19,8 @@ try:
   until(b'RESULT:[beta]:<nil>')
  elif sys.argv[2]=='confirm-timeout':
   until(b'[y/N]: ')
+  # Reporting stops as soon as the mouse is given up, not once answered.
+  until(b'\x1b[?1000l')
   os.write(master,b'y\r'); until(b'RESULT:true:<nil>')
  elif sys.argv[2]=='stale':
   # The list is answered before its position reply arrives; that reply and
