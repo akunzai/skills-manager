@@ -79,6 +79,29 @@ func TestRunMultiSelectEscapeReturnsNil(t *testing.T) {
 	}
 }
 
+// Callers tell a cancelled prompt from an empty choice by nil alone.
+func TestMultiSelectPromptsTellAnEmptyChoiceFromCancel(t *testing.T) {
+	items := []SelectOption{{Key: "alpha"}}
+	prompts := map[string]func(keyType) ([]string, error){
+		"flat": func(k keyType) ([]string, error) {
+			return runMultiSelect("pick", items, presentation.Style{}, io.Discard, scriptedKeys(k), testViewport())
+		},
+		"grouped": func(k keyType) ([]string, error) {
+			return runGroupedMultiSelect("pick", GroupedItems{"repo": items}, nil, presentation.Style{}, io.Discard, scriptedKeys(k), testViewport())
+		},
+	}
+	for name, prompt := range prompts {
+		t.Run(name, func(t *testing.T) {
+			if got, err := prompt(keyEnter); err != nil || got == nil || len(got) != 0 {
+				t.Fatalf("Enter with nothing selected = %#v, %v; want an empty, non-nil choice", got, err)
+			}
+			if got, err := prompt(keyEscape); err != nil || got != nil {
+				t.Fatalf("Esc = %#v, %v; want nil", got, err)
+			}
+		})
+	}
+}
+
 func TestRunGroupedSpaceOnHeaderSelectsGroup(t *testing.T) {
 	groups := GroupedItems{
 		"repo": {
