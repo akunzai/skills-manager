@@ -304,7 +304,8 @@ func multiSelectInstructions(isScrollable bool) [2]string {
 }
 
 // PromptMultiSelect displays a locally redrawn checkbox list.
-// Returns (selectedKeys, nil) or (nil, nil) on cancel.
+// Returns (selectedKeys, nil), non-nil even when nothing is selected, or
+// (nil, nil) on cancel.
 func PromptMultiSelect(title string, items []SelectOption, optionsConfig ...ListOptions) ([]string, error) {
 	if !IsTerminal() {
 		return nil, fmt.Errorf("interactive prompt requires a terminal")
@@ -678,6 +679,7 @@ func runGroupedMultiSelect(
 				cancelled = true
 				return cursor, loopDone, nil
 			case keyEnter:
+				chosen = make([]string, 0, len(allSkillKeys))
 				for _, skKey := range allSkillKeys {
 					if selectedMap[skKey] {
 						chosen = append(chosen, skKey)
