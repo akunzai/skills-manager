@@ -41,6 +41,30 @@ func TestDiscoverSkillsInRepoReadsDescriptions(t *testing.T) {
 	}
 }
 
+// A Skill's path is printed and stored as it is, so one that could drive the
+// terminal is not offered, whether or not its SKILL.md declares a name.
+func TestDiscoverSkillsInRepoLeavesOutPathsWithControlCharacters(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows refuses control characters in file names")
+	}
+	repo := t.TempDir()
+	writeTestFile(t, filepath.Join(repo, "kept", "SKILL.md"), []byte("---\nname: kept\n---\n"))
+	writeTestFile(t, filepath.Join(repo, "un\x1b[31mnamed", "SKILL.md"), []byte("---\ndescription: hi\n---\n"))
+	writeTestFile(t, filepath.Join(repo, "par\x1b[31ment", "named", "SKILL.md"), []byte("---\nname: named\nmetadata:\n  replaces: old\n---\n"))
+
+	discovered, _, err := DiscoverSkillsInRepo(repo, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (DiscoveredSkills{"kept": {"kept"}}); !reflect.DeepEqual(discovered, want) {
+		t.Fatalf("discovered = %q; want %q", discovered, want)
+	}
+	// Nor does a Rename lead to one.
+	if found := findReplacements(repo, []string{"old"}, nil); len(found) != 0 {
+		t.Fatalf("replacements = %q; want none", found)
+	}
+}
+
 func TestDiscoverSkillsInRepo(t *testing.T) {
 	tmpRepo := t.TempDir()
 
