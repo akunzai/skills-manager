@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -154,6 +155,26 @@ func TestDownloadAndInstallBinaryVerifiesChecksum(t *testing.T) {
 			}
 			if string(got) != "old" {
 				t.Fatalf("binary replaced despite %s", tt.name)
+			}
+		})
+	}
+}
+
+// A replacement that fails must leave the installed binary where it was, also
+// on Windows, where it is moved aside first. A missing new binary stands in
+// for whatever stops the final rename.
+func TestReplaceBinaryKeepsTheOldOneWhenItFails(t *testing.T) {
+	for _, moveAside := range []bool{false, true} {
+		t.Run(fmt.Sprintf("moveAside=%v", moveAside), func(t *testing.T) {
+			dest := filepath.Join(t.TempDir(), "skills")
+			if err := os.WriteFile(dest, []byte("old"), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := replaceBinary(filepath.Join(filepath.Dir(dest), "missing"), dest, moveAside); err == nil {
+				t.Fatal("replaceBinary succeeded without a new binary")
+			}
+			if got, err := os.ReadFile(dest); err != nil || string(got) != "old" {
+				t.Fatalf("binary = %q, %v; want the old one kept", got, err)
 			}
 		})
 	}
