@@ -137,14 +137,14 @@ func scalarValue(value string, block []string) string {
 	}
 	joined := strings.Join(parts, " ")
 	if isBlockIndicator(value) {
-		return unquote(joined)
+		return displayable(unquote(joined))
 	}
 	return displayable(scalarString(joined))
 }
 
-// displayable is s with each control character, which an escape can
-// produce, as a space: a description is shown on one terminal line, and a
-// Source must not reach the terminal with escape sequences.
+// displayable is s with each control character, written raw or by an escape,
+// as a space: a description is shown on one terminal line, and a Source must
+// not reach the terminal with escape sequences.
 func displayable(s string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
@@ -338,7 +338,9 @@ var IgnoredScanDirs = map[string]bool{
 // walkSkillFiles calls visit with the path of each SKILL.md under root,
 // skipping the directories IgnoredScanDirs names and any more than
 // MaxScanDepth levels below root. Entries that cannot be read are skipped, and
-// so is any SKILL.md that skip, when given, reports.
+// so is any SKILL.md that skip, when given, reports. A directory whose name has
+// control characters is skipped too: a Skill's path, and the name taken from
+// it, are printed and stored as they are, so one could drive the terminal.
 func walkSkillFiles(root string, skip func(path string) bool, visit func(path string) error) error {
 	return filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -346,6 +348,9 @@ func walkSkillFiles(root string, skip func(path string) bool, visit func(path st
 		}
 		if info.IsDir() {
 			if IgnoredScanDirs[info.Name()] {
+				return filepath.SkipDir
+			}
+			if path != root && strings.ContainsFunc(info.Name(), unicode.IsControl) {
 				return filepath.SkipDir
 			}
 			if rel, relErr := filepath.Rel(root, path); relErr == nil && rel != "." && len(strings.Split(filepath.ToSlash(rel), "/")) > MaxScanDepth {

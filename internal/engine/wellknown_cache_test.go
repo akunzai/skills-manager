@@ -141,7 +141,7 @@ func TestWellKnownCacheRevalidatesItsIndexAndDropsWhatTheIndexNoLongerLists(t *t
 }
 
 func TestPrepareRemoteIntakeReadsAWellKnownSourceThroughItsIndex(t *testing.T) {
-	server, _, cacheDir := newWellKnownTestCache(t, wellknowntest.SkillMD("lint", "Lint Markdown"))
+	server, _, cacheDir := newWellKnownTestCache(t, wellknowntest.SkillMD("lint", "Lint\x1b[31m Markdown"))
 	source, err := models.ParseRemoteSource(server.URL + "/.well-known/agent-skills/index.json")
 	if err != nil {
 		t.Fatal(err)
@@ -155,8 +155,8 @@ func TestPrepareRemoteIntakeReadsAWellKnownSourceThroughItsIndex(t *testing.T) {
 	if got := intake.Discovered["lint"]; len(got) != 1 || got[0] != "lint" {
 		t.Fatalf("Discovered = %v; want lint offered under its index name", intake.Discovered)
 	}
-	if intake.Descriptions["lint"] != "Lint Markdown" {
-		t.Fatalf("Descriptions = %v; want the index's description", intake.Descriptions)
+	if intake.Descriptions["lint"] != "Lint [31m Markdown" {
+		t.Fatalf("Descriptions = %q; want the index's description with no control characters", intake.Descriptions)
 	}
 	cfg := config.DefaultConfig()
 	if err := intake.Declare(cfg, map[string]string{"lint": "lint"}); err != nil {

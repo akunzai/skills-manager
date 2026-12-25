@@ -439,16 +439,33 @@ func DownloadAndInstallBinary(assetURL, checksumsURL, targetPath string, timeout
 		return "", fmt.Errorf("failed to set executable permission: %w", err)
 	}
 
-	// On Windows, rename old binary if exists
-	if runtime.GOOS == "windows" {
-		oldBackup := dest + ".old"
-		_ = os.Remove(oldBackup)
-		_ = os.Rename(dest, oldBackup)
-	}
-
-	if err := os.Rename(tmpPath, dest); err != nil {
-		return "", fmt.Errorf("failed to replace binary at %s: %w", dest, err)
+	if err := replaceBinary(tmpPath, dest, runtime.GOOS == "windows"); err != nil {
+		return "", err
 	}
 
 	return dest, nil
+}
+
+// replaceBinary moves the new binary at tmpPath to dest. Windows does not let
+// a running binary be overwritten, only renamed, so there moveAside first
+// moves the old one to dest.old, and moves it back when the new one cannot
+// take its place.
+func replaceBinary(tmpPath, dest string, moveAside bool) error {
+	oldBackup := dest + ".old"
+	movedAside := false
+	if moveAside {
+		_ = os.Remove(oldBackup)
+		movedAside = os.Rename(dest, oldBackup) == nil
+	}
+	err := os.Rename(tmpPath, dest)
+	if err == nil {
+		return nil
+	}
+	err = fmt.Errorf("failed to replace binary at %s: %w", dest, err)
+	if movedAside {
+		if restoreErr := os.Rename(oldBackup, dest); restoreErr != nil {
+			return fmt.Errorf("%w; the previous binary is at %s and could not be moved back: %w", err, oldBackup, restoreErr)
+		}
+	}
+	return err
 }
