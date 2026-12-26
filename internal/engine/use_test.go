@@ -104,9 +104,65 @@ func TestUseReportsASkillWithoutSkillFile(t *testing.T) {
 	origin := filepath.Join(t.TempDir(), "origin")
 	writeLocalGitSkill(t, origin, "sample")
 	intake := mustPrepareRemoteIntake(t, config.DefaultConfig(), remoteSpec(origin, "", ""), filepath.Join(t.TempDir(), "cache"))
+	intake.Discovered["elsewhere"] = []string{"elsewhere"}
 
 	var blocked *UseBlockedError
-	if _, err := intake.Use("elsewhere", ""); !errors.As(err, &blocked) {
-		t.Fatalf("err = %v; want a UseBlockedError for a subpath with no SKILL.md", err)
+	if _, err := intake.Use("elsewhere", ""); !errors.As(err, &blocked) || blocked.Name != "elsewhere" {
+		t.Fatalf("err = %v; want a UseBlockedError for elsewhere with no SKILL.md", err)
 	}
+}
+
+func TestUseResolvesSingleSkillSelection(t *testing.T) {
+	t.Run("implicit lone skill", func(t *testing.T) {
+		origin := filepath.Join(t.TempDir(), "origin")
+		writeLocalGitSkill(t, origin, "sample")
+		intake := mustPrepareRemoteIntake(t, config.DefaultConfig(), remoteSpec(origin, "", ""), filepath.Join(t.TempDir(), "cache"))
+		stubTrustedRoot(t)
+
+		used, err := intake.Use("", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if used.Name != "sample" || string(used.Body) != "# Sample\n" {
+			t.Fatalf("used = %+v; want sample SKILL.md", used)
+		}
+	})
+
+	t.Run("multiple skills requires explicit name", func(t *testing.T) {
+		origin := filepath.Join(t.TempDir(), "origin")
+		writeLocalGitSkill(t, origin, "sample")
+		intake := mustPrepareRemoteIntake(t, config.DefaultConfig(), remoteSpec(origin, "", ""), filepath.Join(t.TempDir(), "cache"))
+		intake.Discovered["other"] = []string{"other"}
+
+		_, err := intake.Use("", "")
+		var sel *UseSelectionError
+		if !errors.As(err, &sel) || sel.Kind != UseMultipleSkills || sel.Count != 2 {
+			t.Fatalf("err = %v; want UseSelectionError(UseMultipleSkills, count=2)", err)
+		}
+	})
+
+	t.Run("unknown skill name", func(t *testing.T) {
+		origin := filepath.Join(t.TempDir(), "origin")
+		writeLocalGitSkill(t, origin, "sample")
+		intake := mustPrepareRemoteIntake(t, config.DefaultConfig(), remoteSpec(origin, "", ""), filepath.Join(t.TempDir(), "cache"))
+
+		_, err := intake.Use("missing", "")
+		var sel *UseSelectionError
+		if !errors.As(err, &sel) || sel.Kind != UseSkillNotFound || sel.SkillName != "missing" {
+			t.Fatalf("err = %v; want UseSelectionError(UseSkillNotFound, missing)", err)
+		}
+	})
+
+	t.Run("duplicate skill paths", func(t *testing.T) {
+		origin := filepath.Join(t.TempDir(), "origin")
+		writeLocalGitSkill(t, origin, "sample")
+		intake := mustPrepareRemoteIntake(t, config.DefaultConfig(), remoteSpec(origin, "", ""), filepath.Join(t.TempDir(), "cache"))
+		intake.Discovered["sample"] = []string{"a/sample", "b/sample"}
+
+		_, err := intake.Use("sample", "")
+		var sel *UseSelectionError
+		if !errors.As(err, &sel) || sel.Kind != UseDuplicateSkill || sel.Count != 2 {
+			t.Fatalf("err = %v; want UseSelectionError(UseDuplicateSkill, count=2)", err)
+		}
+	})
 }
