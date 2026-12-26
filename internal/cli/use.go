@@ -77,16 +77,19 @@ Use reads no Scope, so -g, -p, --config, and --skills-dir have no effect.`,
 			if err := intake.NoSkills(); err != nil {
 				return reportNoSkills(cmd, err)
 			}
-			name, subpath, err := useSkill(intake.Discovered, flagSkill, spec.SourceKey, listHint)
-			if err != nil {
-				return err
+			used, err := intake.Use(flagSkill, flagTrustCert)
+			var sel *engine.UseSelectionError
+			if errors.As(err, &sel) {
+				if sel.Kind == engine.UseMultipleSkills || sel.Kind == engine.UseSkillNotFound {
+					return fmt.Errorf("%s (run '%s' to see them)", sel.Error(), listHint)
+				}
+				return sel
 			}
-			used, err := intake.Use(subpath, flagTrustCert)
 			var notPrinted *engine.UseBlockedError
 			if errors.As(err, &notPrinted) {
 				// A Skill use will not print is its state; a failure to read
 				// the Source is exit 2 (ADR-0002).
-				return reportState(cmd, fmt.Sprintf("%s from %s is not printed: %s", name, spec.SourceKey, notPrinted.Reason), "")
+				return reportState(cmd, fmt.Sprintf("%s from %s is not printed: %s", notPrinted.Name, spec.SourceKey, notPrinted.Reason), "")
 			}
 			if err != nil {
 				return fmt.Errorf("%s: %w", spec.SourceKey, err)
@@ -102,28 +105,6 @@ Use reads no Scope, so -g, -p, --config, and --skills-dir have no effect.`,
 	cmd.Flags().StringVar(&flagBranch, "branch", "", "Git branch or tag")
 	cmd.Flags().StringVar(&flagTrustCert, "trust-cert", "", "PEM certificate the Skill's signature must chain to")
 	return cmd
-}
-
-// useSkill is the one Skill use prints, by name and subpath: the Source's
-// only Skill, or the one named. A choice the arguments do not settle is a
-// usage error, exit 2.
-func useSkill(discovered engine.DiscoveredSkills, name, sourceKey, listHint string) (string, string, error) {
-	if name == "" {
-		if len(discovered) > 1 {
-			return "", "", fmt.Errorf("%s has %d Skills; choose one with --skill (run '%s' to see them)", sourceKey, len(discovered), listHint)
-		}
-		for only := range discovered {
-			name = only
-		}
-	}
-	paths, ok := discovered[name]
-	switch {
-	case !ok:
-		return "", "", fmt.Errorf("no Skill %s in %s (run '%s' to see them)", name, sourceKey, listHint)
-	case len(paths) > 1:
-		return "", "", fmt.Errorf("%s has %d Skills named %s; narrow it with --path", sourceKey, len(paths), name)
-	}
-	return name, paths[0], nil
 }
 
 // useListHint is the 'skills add --list' that lists the Source use read,
