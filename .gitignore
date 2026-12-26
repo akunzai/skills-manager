@@ -14,7 +14,8 @@ profile.pprof
 vendor/
 
 # Local Project Agent Directories (from testing / local runs)
-.agents/
+.agents/*
+!.agents/skills.json
 .claude/
 
 # IDE & OS
