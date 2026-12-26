@@ -3,13 +3,9 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 
 	"github.com/akunzai/skills-manager/internal/config"
 	"github.com/akunzai/skills-manager/internal/engine"
-	"github.com/akunzai/skills-manager/internal/models"
 	"github.com/spf13/cobra"
 )
 
@@ -35,33 +31,11 @@ skill has that name in the Scope.`,
 			if err != nil {
 				return err
 			}
-			inv, err := engine.LoadInventory(cfg, scope)
-			if err != nil {
-				return err
-			}
-			item, found := findSkillItem(inv.SkillItems(nil), name)
-			if !found {
-				return fmt.Errorf("no Skill %s in this Scope", name)
-			}
-			flags := scopeFlagsOf(cmd, scope)
-			unreadable := func(state, next string) error {
-				fmt.Fprintf(cmd.ErrOrStderr(), "%s %s.\nNext: run 'skills %s%s'.\n", name, state, next, flags)
-				return exitError{message: fmt.Sprintf("%s %s", name, state), code: 1}
-			}
-			switch item.Status {
-			case models.SkillStatusPresent, models.SkillStatusUntracked, models.SkillStatusUntrackedLink:
-			case models.SkillStatusMissing:
-				return unreadable("is declared but not on the skills directory", "sync")
-			default:
-				return unreadable(fmt.Sprintf("is %s on the skills directory", item.Status), "doctor")
-			}
-			// An Untracked file, or a directory without one, has no SKILL.md.
-			if info, err := os.Stat(item.InstalledPath); err != nil || !info.IsDir() {
-				return unreadable("has no SKILL.md", "doctor")
-			}
-			body, err := os.ReadFile(filepath.Join(item.InstalledPath, "SKILL.md"))
-			if errors.Is(err, fs.ErrNotExist) {
-				return unreadable("has no SKILL.md", "doctor")
+			body, err := engine.ReadSkillBody(cfg, scope, name)
+			if unreadable, ok := errors.AsType[engine.SkillUnreadableError](err); ok {
+				flags := scopeFlagsOf(cmd, scope)
+				fmt.Fprintf(cmd.ErrOrStderr(), "%s %s.\nNext: run 'skills %s%s'.\n", unreadable.Name, unreadable.State, unreadable.Next, flags)
+				return exitError{message: unreadable.Error(), code: 1}
 			}
 			if err != nil {
 				return err
@@ -70,13 +44,4 @@ skill has that name in the Scope.`,
 			return err
 		},
 	}
-}
-
-func findSkillItem(items []models.SkillItem, name string) (models.SkillItem, bool) {
-	for _, item := range items {
-		if item.Name == name {
-			return item, true
-		}
-	}
-	return models.SkillItem{}, false
 }
