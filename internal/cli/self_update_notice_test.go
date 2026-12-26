@@ -15,13 +15,15 @@ import (
 
 func init() {
 	selfUpdateNoticeIsTerminal = func() bool { return false }
-	selfUpdateNoticeCheck = func() (*updater.SelfUpdateInfo, error) {
-		return nil, errors.New("self-update notice check not stubbed")
+	selfUpdateNotice = updater.NoticeCheck{
+		Check: func() (*updater.SelfUpdateInfo, error) {
+			return nil, errors.New("self-update notice check not stubbed")
+		},
+		// Never the real executable's path: it must not accidentally resolve
+		// under a Cellar or scoop/apps directory on a machine that has this CLI
+		// installed via a package manager.
+		ExecutablePath: func() string { return "/home/tester/.local/bin/skills" },
 	}
-	// Never the real executable's path: it must not accidentally resolve
-	// under a Cellar or scoop/apps directory on a machine that has this CLI
-	// installed via a package manager.
-	selfUpdateNoticeExecutablePath = func() string { return "/home/tester/.local/bin/skills" }
 }
 
 func TestSelfUpdateNoticePrintsOnTTY(t *testing.T) {
@@ -42,7 +44,7 @@ func TestSelfUpdateNoticePrintsOnTTY(t *testing.T) {
 	if stdout.String() != wantOut {
 		t.Fatalf("stdout = %q; want %q", stdout.String(), wantOut)
 	}
-	wantErr := updater.NoticeLine("0.13.0", "skills self-update") + "\n"
+	wantErr := "Self-update 0.13.0 is available. Run: skills self-update\n"
 	if stderr.String() != wantErr {
 		t.Fatalf("stderr = %q; want %q", stderr.String(), wantErr)
 	}
@@ -223,7 +225,7 @@ func TestSelfUpdateNoticeAfterFailedCommand(t *testing.T) {
 	if err := execute(cmd); err == nil {
 		t.Fatal("expected init to fail when config exists")
 	}
-	wantErr := updater.NoticeLine("0.13.0", "skills self-update") + "\n"
+	wantErr := "Self-update 0.13.0 is available. Run: skills self-update\n"
 	if stderr.String() != wantErr {
 		t.Fatalf("stderr = %q; want %q", stderr.String(), wantErr)
 	}
@@ -244,7 +246,7 @@ func TestSelfUpdateNoticeNamesPackageManagerCommand(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("version: %v", err)
 	}
-	want := updater.NoticeLine("0.13.0", updater.HomebrewUpgradeCommand) + "\n"
+	want := "Self-update 0.13.0 is available. Run: " + updater.HomebrewUpgradeCommand + "\n"
 	if stderr.String() != want {
 		t.Fatalf("stderr = %q; want %q", stderr.String(), want)
 	}
@@ -252,19 +254,19 @@ func TestSelfUpdateNoticeNamesPackageManagerCommand(t *testing.T) {
 
 func stubSelfUpdateNotice(t *testing.T, terminal bool, check func() (*updater.SelfUpdateInfo, error)) {
 	t.Helper()
-	oldTerm, oldCheck := selfUpdateNoticeIsTerminal, selfUpdateNoticeCheck
+	oldTerm, oldNotice := selfUpdateNoticeIsTerminal, selfUpdateNotice
 	selfUpdateNoticeIsTerminal = func() bool { return terminal }
-	selfUpdateNoticeCheck = check
+	selfUpdateNotice.Check = check
 	t.Cleanup(func() {
-		selfUpdateNoticeIsTerminal, selfUpdateNoticeCheck = oldTerm, oldCheck
+		selfUpdateNoticeIsTerminal, selfUpdateNotice = oldTerm, oldNotice
 	})
 }
 
 func stubSelfUpdateNoticeExecutablePath(t *testing.T, path string) {
 	t.Helper()
-	old := selfUpdateNoticeExecutablePath
-	selfUpdateNoticeExecutablePath = func() string { return path }
-	t.Cleanup(func() { selfUpdateNoticeExecutablePath = old })
+	old := selfUpdateNotice.ExecutablePath
+	selfUpdateNotice.ExecutablePath = func() string { return path }
+	t.Cleanup(func() { selfUpdateNotice.ExecutablePath = old })
 }
 
 func homeAgents(t *testing.T, home string) (configFile, skillsDir string) {
