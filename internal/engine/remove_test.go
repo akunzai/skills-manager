@@ -3,6 +3,7 @@ package engine
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/akunzai/skills-manager/internal/config"
@@ -155,5 +156,40 @@ func TestApplyRemovePlanOnUnreadableScopeStateIsIncompleteOnlyWhenABaselineIsNee
 				t.Fatalf("Scope state = %q; an unreadable state must never be rewritten", got)
 			}
 		})
+	}
+}
+
+func TestApplyRemovePlanReportsNotFoundSkills(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	root := t.TempDir()
+	skillsDir, configPath := filepath.Join(root, "skills"), filepath.Join(root, "skills.json")
+	if err := os.MkdirAll(skillsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(root, "src", "present")
+	mustWriteScopeStateTestFile(t, filepath.Join(source, "SKILL.md"), []byte("# Present\n"))
+	cfg := config.DefaultConfig()
+	cfg.Local["present"] = config.LocalEntry{Type: "symlink", Source: source}
+	if err := os.Symlink(source, filepath.Join(skillsDir, "present")); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveConfig(cfg, configPath); err != nil {
+		t.Fatal(err)
+	}
+
+	plan, err := BuildRemovePlan(cfg, projectScope(configPath, skillsDir, ""), []string{"missing", "present", "typo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := ApplyRemovePlan(plan, cfg, projectScope(configPath, skillsDir, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := result.NotFound(); !slices.Equal(got, []string{"missing", "typo"}) {
+		t.Fatalf("NotFound() = %v; want [missing typo]", got)
+	}
+	if result.Skills[0].Found() || !result.Skills[1].Found() || result.Skills[2].Found() {
+		t.Fatalf("Found() mismatch: %+v", result.Skills)
 	}
 }
