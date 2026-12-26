@@ -68,12 +68,30 @@ type RemoveSkillResult struct {
 	DirectoryKept string
 }
 
+// Found reports whether the Skill existed anywhere in the Scope (Config,
+// master path, or Agent links) before removal.
+func (s RemoveSkillResult) Found() bool {
+	return s.RemovedFromConfig || s.MasterExisted || len(s.Unlinked) > 0 || len(s.FailedLinks) > 0 || s.CopyKept || s.DirectoryKept != "" || s.CopyErr != nil
+}
+
 // RemoveResult is the observable outcome of applying a RemovePlan.
 type RemoveResult struct {
 	Skills []RemoveSkillResult
 	// State reports whether the removed Skills needed Baselines that could
 	// not be forgotten.
 	State StateOutcome
+}
+
+// NotFound names the requested Skills that did not exist in Config, on the
+// skills directory, or in any Agent directory, in the order requested.
+func (r RemoveResult) NotFound() []string {
+	var names []string
+	for _, s := range r.Skills {
+		if !s.Found() {
+			names = append(names, s.Name)
+		}
+	}
+	return names
 }
 
 // Convergence is what the removal left of the Scope. Retire either takes a

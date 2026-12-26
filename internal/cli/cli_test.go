@@ -209,6 +209,58 @@ func TestCLIRmPrintsRemovalSummaryThroughCapturedOutput(t *testing.T) {
 	}
 }
 
+func TestCLIRmReportsNonExistentSkill(t *testing.T) {
+	isolateHome(t)
+	tmpDir := t.TempDir()
+	configFile := filepath.Join(tmpDir, "skills.json")
+	skillsDir := filepath.Join(tmpDir, "skills")
+	cacheDir := filepath.Join(tmpDir, ".cache")
+
+	out, err := runCLI(t, "rm", "nonexistent", "--config", configFile, "--skills-dir", skillsDir, "--cache-dir", cacheDir)
+	if exit := ExitCode(err); exit != 1 {
+		t.Fatalf("rm nonexistent error = %v (exit %d); want exit 1\n%s", err, exit, out)
+	}
+	if !strings.Contains(out, "Skill not found: nonexistent") {
+		t.Fatalf("output does not report skill not found:\n%s", out)
+	}
+	if strings.Contains(out, "Removing skill:") || strings.Contains(out, "Skill removal complete.") {
+		t.Fatalf("output should not claim removal succeeded:\n%s", out)
+	}
+}
+
+func TestCLIRmReportsMixedExistingAndNonExistentSkills(t *testing.T) {
+	isolateHome(t)
+	tmpDir := t.TempDir()
+	configFile := filepath.Join(tmpDir, "skills.json")
+	skillsDir := filepath.Join(tmpDir, "skills")
+	cacheDir := filepath.Join(tmpDir, ".cache")
+
+	localSkillDir := writeCLILocalSkill(t, tmpDir, "my-local-skill")
+	if out, err := runCLI(t, "add", "--symlink", localSkillDir, "--config", configFile, "--skills-dir", skillsDir, "--cache-dir", cacheDir); err != nil {
+		t.Fatalf("add --symlink failed: %v\n%s", err, out)
+	}
+
+	out, err := runCLI(t, "rm", "my-local-skill", "nonexistent", "--config", configFile, "--skills-dir", skillsDir, "--cache-dir", cacheDir)
+	if exit := ExitCode(err); exit != 1 {
+		t.Fatalf("rm mixed error = %v (exit %d); want exit 1\n%s", err, exit, out)
+	}
+	if !strings.Contains(out, "Removing skill: my-local-skill") {
+		t.Fatalf("output should report removing my-local-skill:\n%s", out)
+	}
+	if !strings.Contains(out, "Skill not found: nonexistent") {
+		t.Fatalf("output should report nonexistent not found:\n%s", out)
+	}
+	if !strings.Contains(out, "Skill removal finished; not found: nonexistent.") {
+		t.Fatalf("output should summarize mixed removal:\n%s", out)
+	}
+	if strings.Contains(out, "Skill removal complete.") {
+		t.Fatalf("output should not print 'Skill removal complete.' when a skill was not found:\n%s", out)
+	}
+	if _, statErr := os.Lstat(filepath.Join(skillsDir, "my-local-skill")); !os.IsNotExist(statErr) {
+		t.Fatalf("expected my-local-skill to be removed from skillsDir, stat err = %v", statErr)
+	}
+}
+
 // rm words each Convergence an unreadable Scope state leaves: a warning and
 // exit 0 when the Skill had no Baseline, the failure and exit 2 when it did.
 // Which Skills need one is the engine's rule, tested there.

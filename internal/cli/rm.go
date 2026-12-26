@@ -82,6 +82,10 @@ func newRmCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if len(plan.Skills) == 0 {
+				cmd.SilenceUsage = false
+				return fmt.Errorf("skill name(s) required")
+			}
 			// A real directory Config does not declare is content Sync never
 			// wrote, so it goes only once the user says so, and before
 			// anything else is removed.
@@ -127,6 +131,12 @@ func newRmCmd() *cobra.Command {
 					return exitError{message: "Skill removal did not complete", code: 2}
 				}
 			}
+			if notFound := result.NotFound(); len(notFound) > 0 {
+				if len(notFound) < len(result.Skills) {
+					fmt.Fprintf(out, "%sSkill removal finished; not found: %s.%s\n", colorYellow, strings.Join(notFound, ", "), colorReset)
+				}
+				return exitError{message: "skill not found: " + strings.Join(notFound, ", "), code: 1}
+			}
 
 			fmt.Fprintf(out, "%sSkill removal complete.%s\n", colorGreen, colorReset)
 			return nil
@@ -140,6 +150,10 @@ func newRmCmd() *cobra.Command {
 
 func printRemoveResult(out io.Writer, result engine.RemoveResult) {
 	for _, s := range result.Skills {
+		if !s.Found() {
+			fmt.Fprintf(out, "%sSkill not found: %s%s%s\n", colorYellow, colorBold, s.Name, colorReset)
+			continue
+		}
 		fmt.Fprintf(out, "%sRemoving skill: %s%s%s...\n", colorCyan, colorBold, s.Name, colorReset)
 		if s.RemovedFromConfig {
 			fmt.Fprintf(out, "  %sRemoved from configuration.%s\n", colorGreen, colorReset)
